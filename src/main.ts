@@ -1109,12 +1109,8 @@ function showChallengeResult(round: Round, current: NonNullable<typeof activeCha
       : []),
     practiceCard(round),
     card('Challenge teilen', 'flag', () => shareChallenge(challenge, status), 'secondary'),
-    card('Frei weiterspielen', 'play', () => {
-      settings = { ...challengeSettings(challenge) };
-      saveSettings(settings);
-      history.replaceState(null, '', location.pathname);
-      showSettings();
-    }, 'secondary', 'Gleiche Einstellungen im freien Spiel'),
+    // Zum Start, eigene Einstellungen fürs freie Spiel bleiben unverändert
+    card('Zum Start', 'arrow', leaveChallenge, 'secondary'),
   ]);
   app.replaceChildren(screen);
   submitChallengeResult({
