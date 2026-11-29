@@ -24,20 +24,27 @@ const og = `<!doctype html><html><head><meta charset="utf-8">${still}<style>
 <div class="text"><p class="kicker">LÄNDERQUIZ</p><h1>Welches Land ist das?</h1>
 <p class="lead">Erkennst du die Länder an ihrem Umriss?</p></div></body></html>`;
 
-// Icon: Deutschland-Dreiecke auf Weiß, quadratisch
-const icon = (size) => `<!doctype html><html><head><meta charset="utf-8">${still}<style>
+// Icon: Deutschland-Dreiecke auf Weiß, quadratisch. fill = Anteil der Höhe.
+// Das maskierbare Icon schneidet Android je nach Handy als Kreis, Quadrat oder Tropfen zu.
+const icon = (size, fill = 0.86) => `<!doctype html><html><head><meta charset="utf-8">${still}<style>
   body { margin: 0; width: ${size}px; height: ${size}px; background: #fff; display: grid; place-items: center; }
-  svg { height: ${Math.round(size * 0.86)}px; width: auto; }
+  svg { height: ${Math.round(size * fill)}px; width: auto; }
 </style></head><body>${germany}</body></html>`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(og);
 writeFileSync(new URL('og.png', out), await page.screenshot({ type: 'png' }));
-for (const [name, size] of [['apple-touch-icon.png', 180], ['icon-192.png', 192]]) {
+const icons = [
+  ['apple-touch-icon.png', 180],
+  ['icon-192.png', 192],
+  ['icon-512.png', 512],
+  ['icon-maskable-512.png', 512, 0.84],
+];
+for (const [name, size, fill] of icons) {
   await page.setViewportSize({ width: size, height: size });
-  await page.setContent(icon(size));
+  await page.setContent(icon(size, fill));
   writeFileSync(new URL(name, out), await page.screenshot({ type: 'png' }));
 }
 await browser.close();
-console.log('public/og.png, apple-touch-icon.png, icon-192.png geschrieben');
+console.log(`public/og.png, ${icons.map(([n]) => n).join(', ')} geschrieben`);

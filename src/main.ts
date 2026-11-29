@@ -51,6 +51,7 @@ import {
 } from './challenge';
 import { loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
 import { TEMPOS, loadSettings, normalize, saveSettings, summary, type Settings } from './settings';
+import { canInstall, install, onInstallChange } from './install';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const pool = (s: Settings) => filterCountries(allCountries, s);
@@ -79,6 +80,7 @@ const ICONS = {
   trophy: 'M8 5 H16 V10 A4 4 0 0 1 8 10 Z M8 7 H5 V8 A3 3 0 0 0 8 11 M16 7 H19 V8 A3 3 0 0 1 16 11 M12 14 V17 M9 19 H15',
   flag: 'M6 21 V4 M6 4 H17 L15 8 L17 12 H6',
   list: 'M9 7 H18 M9 12 H18 M9 17 H18 M5.5 7 H6 M5.5 12 H6 M5.5 17 H6',
+  download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 20 H19',
 };
 
 function icon(content: keyof typeof ICONS | string): HTMLSpanElement {
@@ -303,9 +305,25 @@ function showStart() {
         ? [card('Meine Challenges', 'list', showMyChallenges, 'secondary', mine.length === 1 ? '1 Challenge' : `${mine.length} Challenges`)]
         : []),
       card('Bestenliste', 'list', () => showLeaderboard(), 'secondary'),
+      ...installOffer(),
     ]),
   );
 }
+
+// Dezentes Angebot am Ende der Startseite, nur wenn das Handy die Installation anbietet
+function installOffer(): HTMLElement[] {
+  if (!canInstall()) return [];
+  const button = el('button', { className: 'install-link', onclick: () => void install() }, [icon('download'), 'App installieren']);
+  return [el('div', { className: 'install-bar' }, [button])];
+}
+
+// Das Angebot kann erst nach dem Start kommen (oder nach der Installation wegfallen)
+onInstallChange(() => {
+  const start = app.querySelector('.screen.start');
+  if (!start) return;
+  start.querySelector('.install-bar')?.remove();
+  start.append(...installOffer());
+});
 
 // Auswahl der Ranglisten-Runden
 function showRanked() {

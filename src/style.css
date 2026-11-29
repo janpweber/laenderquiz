@@ -58,6 +58,39 @@ body {
 }
 .start > *, .result > * { position: relative; z-index: 1; }
 
+/* Angebot „App installieren“: schmaler schwarzer Balken über die volle Breite am Seitenende */
+.install-bar {
+  margin: auto -16px -40px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--black);
+}
+/* Inhalt bleibt mittig, der Balken sitzt ganz unten */
+.start:has(> .install-bar) > :first-child { margin-top: auto; }
+.install-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: none;
+  border: 0;
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  opacity: 0.85;
+  cursor: pointer;
+}
+.install-link .icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 h1 {
   font-size: 2.3rem;
   line-height: 1.05;
