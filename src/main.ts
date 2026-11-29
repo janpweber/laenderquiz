@@ -16,6 +16,7 @@ import {
 import germanySvg from './germany.svg?raw';
 import { contextMap, enableGestures, preloadWorld, sizeComparison, zoomOut } from './context-map';
 import { formatTime, startQuestionClock } from './timer';
+import { formatEntryDate } from './datum';
 import { browserStore, loadRecords, recordKey, submitResult, type RecordEntry } from './record';
 import { RANKED, rankedLabel, rankedSettings, type RankedMode } from './ranked';
 import { LeaderboardError, fetchTop, loadBlockedWords, plausible, submitEntry } from './leaderboard';
@@ -394,6 +395,15 @@ function leaderboardEntry(round: Round): HTMLElement {
   return box;
 }
 
+// Name mit Zeitpunkt des Eintrags darunter (Bestenliste und Challenge-Rangliste)
+function nameWithDate(name: string, createdAt?: string) {
+  const date = formatEntryDate(createdAt);
+  return el('span', { className: 'who' }, [
+    el('span', { className: 'name' }, [name]),
+    ...(date ? [el('span', { className: 'date' }, [date])] : []),
+  ]);
+}
+
 async function showLeaderboard(mode: RankedMode = RANKED[0], highlight?: string) {
   const list = el('ol', { className: 'board' });
   const status = el('p', { className: 'lead center' }, ['Lädt …']);
@@ -429,7 +439,7 @@ async function showLeaderboard(mode: RankedMode = RANKED[0], highlight?: string)
         if (mine) marked = true;
         return el('li', { className: mine ? 'mine' : '' }, [
           el('span', { className: 'rank' }, [`${i + 1}.`]),
-          el('span', { className: 'name' }, [entry.name]),
+          nameWithDate(entry.name, entry.created_at),
           el('span', { className: 'points' }, [`${entry.richtige}/${mode.length}`]),
           el('span', { className: 'ms' }, [formatTime(entry.zeit_ms)]),
         ]);
@@ -1154,7 +1164,7 @@ async function showChallengeBoard(challenge: Challenge, back?: () => void) {
       ...entries.map((entry, i) =>
         el('li', { className: entry.spieler === me ? 'mine' : '' }, [
           el('span', { className: 'rank' }, [`${i + 1}.`]),
-          el('span', { className: 'name' }, [entry.name]),
+          nameWithDate(entry.name, entry.created_at),
           el('span', { className: 'points' }, [`${entry.richtige}/${challenge.laender}`]),
           el('span', { className: 'ms' }, [formatTime(entry.zeit_ms)]),
         ]),
