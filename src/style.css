@@ -353,7 +353,7 @@ button {
   display: grid;
   grid-template-columns: 2.2em 1fr auto auto;
   gap: 10px;
-  align-items: baseline;
+  align-items: center;
   padding: 10px 12px;
   background: var(--white);
   border-radius: 10px;
@@ -366,6 +366,9 @@ button {
 .board .ms { color: var(--grey-dark); font-size: 0.9rem; min-width: 4.5em; text-align: right; }
 .board li.mine { background: var(--black); color: var(--white); }
 .board li.mine .ms { color: var(--grey); }
+.board .who { display: flex; flex-direction: column; min-width: 0; }
+.board .date { color: var(--grey-dark); font-size: 0.78rem; white-space: nowrap; }
+.board li.mine .date { color: var(--grey); }
 
 /* Ranglisten-Runden hervorheben */
 .badge {
