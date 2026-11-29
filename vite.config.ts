@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   // Relative Pfade, damit die App unter /laenderquiz/ auf GitHub Pages läuft
@@ -16,4 +17,41 @@ export default defineConfig({
       },
     },
   },
+  plugins: [
+    // Installierbar als App (Manifest) und offline nach dem ersten Start (Service Worker).
+    // Updates still: Die neue Version wartet, bis die App geschlossen ist, und gilt beim nächsten Start.
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: 'script',
+      includeAssets: ['apple-touch-icon.png', 'icon-192.png'],
+      manifest: {
+        id: './',
+        name: 'Länderquiz',
+        short_name: 'Länderquiz',
+        description: 'Erkennst du die Länder an ihrem Umriss?',
+        lang: 'de',
+        start_url: './',
+        scope: './',
+        display: 'standalone',
+        orientation: 'portrait',
+        theme_color: '#e60000',
+        background_color: '#e9e9e9',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // Alles, was das Quiz braucht, inklusive Flaggen, damit auch der Hinweis offline klappt.
+        // Die Bestenliste (Supabase) bleibt bewusst online.
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        globIgnores: ['og.png', 'uebersicht.html', 'assets/uebersicht-*'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/uebersicht\.html/],
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
 });
