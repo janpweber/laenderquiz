@@ -99,6 +99,11 @@ test('Challenge erstellen, per Link spielen, Rangliste und Versuche', async ({ b
     await expect(guest.locator('.form-message')).toHaveText('Eingetragen!');
   }
   expect(db.results.map((r) => r.versuch)).toEqual([1, 2, 3]);
+  // vom Ergebnis zurück zum Start, ohne Challenge im Link
+  await expect(guest.locator('.result > .card').last()).toContainText('Zum Start');
+  await guest.locator('.card', { hasText: 'Zum Start' }).click();
+  await expect(guest.locator('.start')).toBeVisible();
+  expect(guest.url()).not.toContain('?c=');
   await guest.goto('http://localhost:4174/?c=' + link.split('?c=')[1]);
   await expect(guest.locator('.hint')).toHaveText('Du hast alle Versuche gespielt.');
   await guest.locator('.card', { hasText: 'Rangliste ansehen' }).click();
