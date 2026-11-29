@@ -52,6 +52,19 @@ import {
 import { loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
 import { TEMPOS, loadSettings, normalize, saveSettings, summary, type Settings } from './settings';
 import { canInstall, install, onInstallChange } from './install';
+import {
+  claimChallenge,
+  fetchNeuigkeiten,
+  isUnread,
+  loadGelesen,
+  markAllRead,
+  markRead,
+  relativeTime,
+  unread,
+  unreadByChallenge,
+  type Neuigkeit,
+} from './neuigkeiten';
+import { disablePush, enablePush, pushState, refreshPush, type PushState } from './push';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const pool = (s: Settings) => filterCountries(allCountries, s);
@@ -81,6 +94,7 @@ const ICONS = {
   flag: 'M6 21 V4 M6 4 H17 L15 8 L17 12 H6',
   list: 'M9 7 H18 M9 12 H18 M9 17 H18 M5.5 7 H6 M5.5 12 H6 M5.5 17 H6',
   download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 20 H19',
+  bell: 'M6 16 V11 A6 6 0 0 1 18 11 V16 L19.5 17.5 H4.5 Z M10 19.5 A2 2 0 0 0 14 19.5',
 };
 
 function icon(content: keyof typeof ICONS | string): HTMLSpanElement {
@@ -288,6 +302,7 @@ function recordText(entry: RecordEntry, endless: boolean): string {
 function showStart() {
   const mine = myKnownChallenges();
   const best = loadRecords(browserStore())[recordKey(rankedSettings(RANKED[0]))];
+  const bell = bellButton(mine.length > 0);
   app.replaceChildren(
     el('section', { className: 'screen start' }, [
       el('p', { className: 'kicker' }, ['Länderquiz']),
@@ -306,8 +321,179 @@ function showStart() {
         : []),
       card('Bestenliste', 'list', () => showLeaderboard(), 'secondary'),
       ...installOffer(),
+      bell,
     ]),
   );
+  void loadNews().then(() => updateBell(bell));
+}
+
+// ---------------------------------------------------------------------------
+// Glocke: Neuigkeiten zu eigenen und mitgespielten Challenges und zur Bestenliste
+// ---------------------------------------------------------------------------
+
+let news: Neuigkeit[] = [];
+let newsLoaded = false;
+
+async function loadNews(): Promise<Neuigkeit[]> {
+  try {
+    news = await fetchNeuigkeiten(playerId(browserStore()));
+    newsLoaded = true;
+  } catch {
+    // offline: die Glocke zeigt, was zuletzt geladen wurde
+  }
+  return news;
+}
+
+// Sichtbar, sobald es etwas zu melden geben kann (eigene/gespielte Challenges oder Neuigkeiten)
+function bellButton(visible: boolean): HTMLButtonElement {
+  const button = el('button', { className: 'bell-btn', ariaLabel: 'Neuigkeiten', onclick: () => void showNewsPanel(button) }, [
+    icon('bell'),
+  ]);
+  button.hidden = !visible;
+  updateBell(button);
+  return button;
+}
+
+function updateBell(button: HTMLElement) {
+  const count = unread(news, loadGelesen(browserStore())).length;
+  if (news.length) button.hidden = false;
+  button.querySelector('.count')?.remove();
+  if (count) button.append(el('span', { className: 'count' }, [count > 9 ? '9+' : String(count)]));
+  button.ariaLabel = count ? `Neuigkeiten, ${count} ungelesen` : 'Neuigkeiten';
+}
+
+function closeNewsPanel() {
+  document.querySelectorAll('.bell-shade, .bell-panel').forEach((n) => n.remove());
+  app.querySelector('.bell-btn')?.classList.remove('open');
+}
+
+function openNews(n: Neuigkeit) {
+  markRead(browserStore(), [n.id]);
+  closeNewsPanel();
+  if (n.challenge_id) return void openChallengeBoard(n.challenge_id);
+  void showLeaderboard(RANKED.find((m) => m.modus === n.modus));
+}
+
+async function showNewsPanel(button: HTMLElement) {
+  if (document.querySelector('.bell-panel')) return closeNewsPanel();
+  button.classList.add('open');
+  const list = el('div', { className: 'news-list' });
+  const pushRow = el('div', { className: 'push-row' });
+  const panel = el('div', { className: 'bell-panel', role: 'dialog', ariaLabel: 'Neuigkeiten' }, [
+    el('p', { className: 'kicker' }, ['Neuigkeiten']),
+    list,
+    pushRow,
+  ]);
+  const render = () => {
+    const g = loadGelesen(browserStore());
+    const items = news.map((n) =>
+      el('button', { className: `news-item${isUnread(n, g) ? ' unread' : ''}`, onclick: () => openNews(n) }, [
+        el('b', {}, [n.titel]),
+        el('span', {}, [n.text]),
+        el('em', {}, [relativeTime(n.created_at)]),
+        el('i', { ariaHidden: 'true' }, ['›']),
+      ]),
+    );
+    const markAll = el('button', {
+      className: 'text-button small',
+      onclick: () => {
+        markAllRead(browserStore(), news);
+        render();
+        updateBell(button);
+      },
+    }, ['Alle als gelesen markieren']);
+    list.replaceChildren(
+      ...(items.length
+        ? items
+        : [
+            el('p', { className: 'hint' }, [
+              newsLoaded ? 'Noch nichts Neues. Hier steht, wenn jemand bei deinen Challenges mitspielt oder dich überholt.' : 'Lädt …',
+            ]),
+          ]),
+      ...(unread(news, g).length ? [markAll] : []),
+    );
+  };
+  render();
+  document.body.append(el('div', { className: 'bell-shade', onclick: closeNewsPanel }), panel);
+  void renderPushRow(pushRow);
+  if (!newsLoaded) {
+    await loadNews();
+    render();
+    updateBell(button);
+  }
+}
+
+// Push an/aus unten in der Glocke
+async function renderPushRow(row: HTMLElement) {
+  const state = await pushState();
+  const toggle = (label: string, action: () => Promise<unknown>) =>
+    el('button', {
+      className: 'text-button small',
+      onclick: async () => {
+        row.replaceChildren(el('p', { className: 'hint' }, ['Einen Moment …']));
+        try {
+          await action();
+        } catch {
+          // Zustand wird unten neu angezeigt
+        }
+        void renderPushRow(row);
+      },
+    }, [label]);
+  const texts: Partial<Record<PushState, (HTMLElement | string)[]>> = {
+    on: ['Push-Benachrichtigungen sind an.', toggle('Ausschalten', disablePush)],
+    off: ['Push-Benachrichtigungen sind aus.', toggle('Einschalten', () => enablePush(playerId(browserStore())))],
+    'ios-install': [IOS_INSTALL_TEXT],
+    denied: ['Push-Benachrichtigungen sind in den Browser-Einstellungen blockiert.'],
+  };
+  const content = texts[state];
+  row.replaceChildren(...(content ? [el('p', { className: 'hint' }, content)] : []));
+}
+
+const IOS_INSTALL_TEXT =
+  'Auf dem iPhone gibt es Push nur in der installierten App: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“, und das Länderquiz von dort öffnen. Gemeldet werden dann Challenges, die du in der App spielst oder erstellst.';
+
+// Kachel nach dem Erstellen oder Spielen einer Challenge, solange Push noch aus ist
+function pushInvite(): HTMLElement {
+  const slot = el('div', { className: 'push-slot' });
+  void pushState().then((state) => {
+    if (state !== 'off' && state !== 'ios-install') return;
+    const tile = card(
+      'Benachrichtigen, wenn sich was tut',
+      'bell',
+      async () => {
+        if (state === 'ios-install') {
+          tile.querySelector('small')!.textContent = IOS_INSTALL_TEXT;
+          return;
+        }
+        try {
+          const result = await enablePush(playerId(browserStore()));
+          slot.replaceChildren(
+            el('p', { className: 'form-message center' }, [
+              result === 'on' ? 'Benachrichtigungen sind an.' : 'Benachrichtigungen wurden nicht erlaubt.',
+            ]),
+          );
+        } catch {
+          slot.replaceChildren(el('p', { className: 'form-message center' }, ['Das hat leider nicht geklappt.']));
+        }
+      },
+      'secondary push-invite',
+      state === 'ios-install' ? 'Als App installieren, dann meldet sie neue Mitspieler' : 'Neue Mitspieler und wenn dich jemand überholt',
+    );
+    slot.replaceChildren(tile);
+  });
+  return slot;
+}
+
+// Aus einer Neuigkeit oder Push-Nachricht direkt zur Rangliste der Challenge
+async function openChallengeBoard(id: string) {
+  app.replaceChildren(el('section', { className: 'screen challenge' }, [el('p', { className: 'lead center' }, ['Lädt …'])]));
+  try {
+    const challenge = await fetchChallenge(id);
+    if (challenge) return void showChallengeBoard(challenge, leaveChallenge);
+  } catch {
+    // dann wie ein normaler Challenge-Link
+  }
+  void openChallenge(id);
 }
 
 // Dezentes Angebot am Ende der Startseite, nur wenn das Handy die Installation anbietet
@@ -387,7 +573,7 @@ function leaderboardEntry(round: Round): HTMLElement {
     message.textContent = 'Wird eingetragen …';
     try {
       const place = await submitEntry(
-        { modus: mode.modus, name: check.name, richtige: round.score, zeit_ms: round.totalMs },
+        { modus: mode.modus, name: check.name, richtige: round.score, zeit_ms: round.totalMs, spieler: playerId(browserStore()) },
         mode.length,
       );
       try {
@@ -970,7 +1156,7 @@ function showChallengeCreate(from?: Settings) {
         : null,
     };
     try {
-      const challenge = await createChallenge(challengeSetup);
+      const challenge = await createChallenge(challengeSetup, playerId(browserStore()));
       rememberChallenge(browserStore(), challenge.id, true);
       rememberName(n.name);
       showChallengeCreated(challenge);
@@ -1029,6 +1215,7 @@ function showChallengeCreated(challenge: Challenge) {
       card('Link teilen', 'arrow', () => shareChallenge(challenge, status), 'primary', 'WhatsApp, Mail oder kopieren'),
       status,
       card('Selbst spielen', 'play', () => showChallengeInvite(challenge), 'secondary'),
+      pushInvite(),
       el('button', { className: 'text-button', onclick: leaveChallenge }, ['Zum Start']),
     ]),
   );
@@ -1137,6 +1324,7 @@ function showChallengeResult(round: Round, current: NonNullable<typeof activeCha
       : []),
     practiceCard(round),
     card('Challenge teilen', 'flag', () => shareChallenge(challenge, status), 'secondary'),
+    pushInvite(),
     // Zum Start, eigene Einstellungen fürs freie Spiel bleiben unverändert
     card('Zum Start', 'arrow', leaveChallenge, 'secondary'),
   ]);
@@ -1213,20 +1401,40 @@ function myKnownChallenges(extraIds: string[] = []): KnownChallenge[] {
 
 const attemptsText = (n: number) => (n === 1 ? '1 Versuch' : `${n} Versuche`);
 
-function myChallengeCard(s: ChallengeStatus, open: boolean) {
+function myChallengeCard(s: ChallengeStatus, open: boolean, fresh: Neuigkeit[] = []) {
   const c = s.challenge;
   const by = s.eigene ? 'von dir' : `von ${c.ersteller}`;
   const place = s.rank ? `Platz ${s.rank} von ${s.players} · ${s.best!.richtige}/${c.laender}` : '';
   const sub = open
     ? [by, place, s.rank ? `noch ${attemptsText(s.left)}` : `${attemptsText(s.left)} offen`]
     : [by, place || 'kein Ergebnis eingetragen'];
-  return card(
+  const result = card(
     c.titel,
     open ? 'play' : 'trophy',
-    () => (open ? showChallengeInvite(c) : showChallengeBoard(c, showMyChallenges)),
-    'secondary',
+    () => {
+      // Angesehen: die Neuigkeiten dazu gelten als gelesen
+      if (fresh.length) markRead(browserStore(), fresh.map((n) => n.id));
+      return open ? showChallengeInvite(c) : showChallengeBoard(c, showMyChallenges);
+    },
+    `secondary${fresh.length ? ' has-news' : ''}`,
     sub.filter(Boolean).join(' · '),
   );
+  // Rot markiert: neueste ungelesene Neuigkeit
+  if (fresh.length) {
+    result.querySelector('.icon')!.append(el('span', { className: 'count dot' }));
+    result.querySelector('.label')!.append(el('small', { className: 'news-text' }, [fresh[0].text]));
+  }
+  return result;
+}
+
+// Ältere eigene Challenges einmal pro Besuch diesem Gerät zuordnen (sonst kämen keine Neuigkeiten)
+const claimed = new Set<string>();
+function claimOwnChallenges(known: KnownChallenge[], me: string) {
+  for (const k of known) {
+    if (!k.eigene || claimed.has(k.id)) continue;
+    claimed.add(k.id);
+    claimChallenge(k.id, me).catch(() => claimed.delete(k.id));
+  }
 }
 
 async function showMyChallenges() {
@@ -1247,11 +1455,15 @@ async function showMyChallenges() {
     const played = await playedChallengeIds(me).catch(() => []);
     const known = myKnownChallenges(played);
     const ids = known.map((k) => k.id);
-    const [challenges, results] = await Promise.all([fetchChallenges(ids), fetchAllResults(ids)]);
+    claimOwnChallenges(known, me);
+    const [challenges, results] = await Promise.all([fetchChallenges(ids), fetchAllResults(ids), newsLoaded ? news : loadNews()]);
     const { offen, gespielt } = overview(known, challenges, results, me, (id) => attemptsUsed(store, id));
+    const fresh = unreadByChallenge(news, loadGelesen(store));
     const section = (title: string, list: ChallengeStatus[], open: boolean, empty: string) => [
       el('h2', { className: 'section-title' }, [title]),
-      ...(list.length ? list.map((s) => myChallengeCard(s, open)) : [el('p', { className: 'hint' }, [empty])]),
+      ...(list.length
+        ? list.map((s) => myChallengeCard(s, open, fresh.get(s.challenge.id)))
+        : [el('p', { className: 'hint' }, [empty])]),
     ];
     content.replaceChildren(
       ...section('Offen', offen, true, 'Gerade keine offene Challenge.'),
@@ -1266,7 +1478,26 @@ async function showMyChallenges() {
   }
 }
 
-// Einstieg: mit ?c=… direkt zur Challenge, sonst Startbildschirm
-const challengeId = new URLSearchParams(location.search).get('c');
-if (challengeId) openChallenge(challengeId);
-else showStart();
+// Einstieg: mit ?c=… direkt zur Challenge, sonst Startbildschirm.
+// Aus Push-Nachrichten: ?c=…&rangliste (Rangliste der Challenge), ?bestenliste=Welt, ?neuigkeiten (Glocke)
+const params = new URLSearchParams(location.search);
+const challengeId = params.get('c');
+const boardMode = RANKED.find((m) => m.modus === params.get('bestenliste'));
+if (challengeId && params.has('rangliste')) {
+  history.replaceState(null, '', `?c=${challengeId}`);
+  void openChallengeBoard(challengeId);
+} else if (challengeId) openChallenge(challengeId);
+else if (boardMode) {
+  history.replaceState(null, '', location.pathname);
+  void showLeaderboard(boardMode);
+} else {
+  if (params.has('neuigkeiten')) history.replaceState(null, '', location.pathname);
+  showStart();
+  const bell = app.querySelector<HTMLElement>('.bell-btn');
+  if (params.has('neuigkeiten') && bell) {
+    bell.hidden = false;
+    void showNewsPanel(bell);
+  }
+}
+// Bestehendes Push-Abo auffrischen (Endpunkte können sich ändern)
+void refreshPush(playerId(browserStore()));

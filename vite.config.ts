@@ -51,6 +51,8 @@ export default defineConfig({
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/uebersicht\.html/],
         cleanupOutdatedCaches: true,
+        // Push-Nachrichten anzeigen und beim Antippen die App öffnen
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

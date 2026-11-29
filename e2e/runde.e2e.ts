@@ -12,6 +12,10 @@ interface Row {
 async function fakeSupabase(page: Page) {
   const rows: Row[] = [{ modus: 'Welt', name: 'Kollegin A', richtige: 9, zeit_ms: 41_000, created_at: '2026-11-01' }];
   const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range' };
+  // Neuigkeiten und Push: hier ohne Inhalt
+  await page.route('**/rest/v1/rpc/**', (route) =>
+    route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }),
+  );
   await page.route('**/rest/v1/bestenliste**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
