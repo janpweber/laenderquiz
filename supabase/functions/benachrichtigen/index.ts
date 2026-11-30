@@ -2,7 +2,8 @@
 // Wird jede Minute von pg_cron aufgerufen (supabase/push-versand.sql). Ohne JWT-Prüfung
 // veröffentlichen: Ein Aufruf arbeitet nur die Warteschlange ab, mehr kann er nicht.
 //
-// Secrets (Supabase → Edge Functions → Secrets): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
+// Der private VAPID-Schlüssel kommt aus dem Supabase Vault (Name laenderquiz_vapid_private_key,
+// gelesen über public.vapid_privat()) oder, falls gesetzt, aus dem Secret VAPID_PRIVATE_KEY.
 // SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY stellt Supabase selbst bereit.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import webpush from 'npm:web-push@3.6.7';
@@ -10,8 +11,12 @@ import { buendeln, darfSenden, type Neuigkeit } from './buendeln.ts';
 
 const APP = 'https://janpweber.github.io/laenderquiz/';
 
-webpush.setVapidDetails(APP, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
+// öffentlich, steht auch in src/push.ts
+const VAPID_PUBLIC_KEY = 'BLz7qk7wMUvkA2Ds_huguZ21FwqRw5PedwB6vC1XOQDCD9m8f03_ODpJ9aJbPQShvd05Lj0CuzqS8liTwAm8WnQ';
+
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const privat = Deno.env.get('VAPID_PRIVATE_KEY') ?? ((await db.rpc('vapid_privat')).data as string | null);
+if (privat) webpush.setVapidDetails(APP, Deno.env.get('VAPID_PUBLIC_KEY') ?? VAPID_PUBLIC_KEY, privat);
 
 interface Abo {
   endpoint: string;
@@ -22,6 +27,7 @@ interface Abo {
 }
 
 Deno.serve(async () => {
+  if (!privat) return new Response('VAPID-Schlüssel fehlt (Vault: laenderquiz_vapid_private_key)', { status: 500 });
   const { data: offen, error } = await db
     .from('neuigkeiten')
     .select('id, created_at, spieler, art, challenge_id, modus, titel, text')
