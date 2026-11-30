@@ -110,12 +110,13 @@ export function bestPerPlayer(results: ChallengeResult[]): ChallengeResult[] {
 }
 const asEntry = (r: ChallengeResult) => ({ modus: '', name: r.name, richtige: r.richtige, zeit_ms: r.zeit_ms, created_at: r.created_at });
 
-export async function createChallenge(setup: ChallengeSetup, fetchFn: Fetch = fetch): Promise<Challenge> {
+// spieler: Geräte-Kennung des Erstellers, damit er Neuigkeiten zu seiner Challenge bekommt
+export async function createChallenge(setup: ChallengeSetup, spieler?: string, fetchFn: Fetch = fetch): Promise<Challenge> {
   const challenge: Challenge = { ...setup, id: newId() };
   await request(fetchFn, CHALLENGES, {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify(challenge),
+    body: JSON.stringify(spieler ? { ...challenge, ersteller_spieler: spieler } : challenge),
   });
   return challenge;
 }

@@ -18,6 +18,10 @@ function fakeChallenges() {
     );
   };
   const install = async (context: BrowserContext) => {
+    // Neuigkeiten und Push: hier ohne Inhalt
+    await context.route('**/rest/v1/rpc/**', (route) =>
+      route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }),
+    );
     await context.route('**/rest/v1/challenges**', async (route) => {
       const request = route.request();
       if (request.method() === 'POST') {

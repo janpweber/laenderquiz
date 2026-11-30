@@ -232,3 +232,224 @@ create policy "ergebnisse eintragen" on public.challenge_ergebnisse for insert t
 
 revoke update, delete, truncate on public.challenges, public.challenge_ergebnisse from anon, authenticated;
 grant select, insert on public.challenges, public.challenge_ergebnisse to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Benachrichtigungen (ab Dezember 2026)
+-- ---------------------------------------------------------------------------
+-- Die Datenbank schreibt bei jedem neuen Ergebnis selbst „Neuigkeiten“ für die
+-- Betroffenen (Glocke in der App). Die Supabase-Funktion „benachrichtigen“
+-- verschickt sie zusätzlich als Push, siehe supabase/push-versand.sql.
+-- Empfänger ist immer die zufällige Geräte-Kennung (spieler), es gibt keine Anmeldung.
+
+-- Wer hat die Challenge erstellt bzw. den Bestenlisten-Eintrag gemacht (Geräte-Kennung).
+-- Ältere Zeilen haben keine Kennung und lösen für diese Person nichts aus.
+alter table public.challenges add column if not exists ersteller_spieler uuid;
+alter table public.bestenliste add column if not exists spieler uuid;
+
+create table if not exists public.neuigkeiten (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  spieler uuid not null,
+  -- mitspieler | verbessert (eigene Challenge), ueberholt (mitgespielte Challenge), verdraengt (Bestenliste)
+  art text not null,
+  challenge_id text references public.challenges (id) on delete cascade,
+  modus text,
+  titel text not null,
+  text text not null,
+  gesendet boolean not null default false
+);
+create index if not exists neuigkeiten_spieler on public.neuigkeiten (spieler, created_at desc);
+create index if not exists neuigkeiten_offen on public.neuigkeiten (created_at) where not gesendet;
+
+-- Push-Abos: ein Eintrag pro Browser bzw. installierter App
+create table if not exists public.push_abos (
+  endpoint text primary key check (endpoint ~ '^https://' and char_length(endpoint) <= 1000),
+  spieler uuid not null,
+  p256dh text not null check (char_length(p256dh) <= 200),
+  auth text not null check (char_length(auth) <= 100),
+  created_at timestamptz not null default now(),
+  -- für die Zusammenfassung: höchstens eine Push-Nachricht pro Stunde und Gerät
+  zuletzt_gesendet timestamptz
+);
+create index if not exists push_abos_spieler on public.push_abos (spieler);
+
+-- Beide Tabellen nur über die Funktionen unten erreichbar
+alter table public.neuigkeiten enable row level security;
+alter table public.push_abos enable row level security;
+revoke all on public.neuigkeiten, public.push_abos from anon, authenticated;
+grant select, insert, update, delete on public.neuigkeiten, public.push_abos to service_role;
+
+-- Neues Challenge-Ergebnis: Ersteller und Überholte benachrichtigen.
+-- Gezählt wird pro Person der beste Versuch (wie in der Rangliste der App).
+create or replace function public.neuigkeiten_challenge()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  c public.challenges%rowtype;
+  alt_richtige smallint;
+  alt_zeit integer;
+  alt_created timestamptz;
+  alt_id bigint;
+  hatte_alt boolean;
+  neu_platz bigint;
+  ueberholte uuid[];
+begin
+  select * into c from public.challenges where id = new.challenge_id;
+
+  -- bisher bester Versuch dieser Person (ohne den neuen)
+  select e.richtige, e.zeit_ms, e.created_at, e.id into alt_richtige, alt_zeit, alt_created, alt_id
+  from public.challenge_ergebnisse e
+  where e.challenge_id = new.challenge_id and e.spieler = new.spieler and e.id <> new.id
+  order by e.richtige desc, e.zeit_ms asc, e.created_at asc, e.id asc
+  limit 1;
+  hatte_alt := found;
+
+  -- Kein neuer Bestwert: an der Rangliste ändert sich nichts
+  if hatte_alt and not (new.richtige > alt_richtige or (new.richtige = alt_richtige and new.zeit_ms < alt_zeit)) then
+    return null;
+  end if;
+
+  with rang as (
+    select b.spieler, b.richtige, b.zeit_ms, b.created_at, b.id,
+      row_number() over (order by b.richtige desc, b.zeit_ms asc, b.created_at asc, b.id asc) as platz
+    from (
+      select distinct on (e.spieler) e.spieler, e.richtige, e.zeit_ms, e.created_at, e.id
+      from public.challenge_ergebnisse e
+      where e.challenge_id = new.challenge_id
+      order by e.spieler, e.richtige desc, e.zeit_ms asc, e.created_at asc, e.id asc
+    ) b
+  ),
+  -- Überholt: lag bisher vor der Person (oder sie war noch nicht dabei) und liegt jetzt dahinter
+  betroffen as (
+    select r.spieler, r.platz
+    from rang r
+    where r.spieler <> new.spieler
+      and (-r.richtige, r.zeit_ms, r.created_at, r.id) > (-new.richtige, new.zeit_ms, new.created_at, new.id)
+      and (not hatte_alt or (-r.richtige, r.zeit_ms, r.created_at, r.id) < (-alt_richtige, alt_zeit, alt_created, alt_id))
+  ),
+  eingetragen as (
+    insert into public.neuigkeiten (spieler, art, challenge_id, titel, text)
+    select b.spieler, 'ueberholt', c.id, c.titel, format('%s hat dich überholt. Du bist jetzt Platz %s.', new.name, b.platz)
+    from betroffen b
+    returning spieler
+  )
+  select coalesce(array_agg(eingetragen.spieler), '{}'), (select r.platz from rang r where r.spieler = new.spieler)
+  into ueberholte, neu_platz
+  from eingetragen;
+
+  -- Ersteller: jeder neue oder verbesserte Eintrag (außer der eigene, und nicht doppelt, wenn schon überholt)
+  if c.ersteller_spieler is not null and c.ersteller_spieler <> new.spieler and not (c.ersteller_spieler = any (ueberholte)) then
+    insert into public.neuigkeiten (spieler, art, challenge_id, titel, text)
+    values (
+      c.ersteller_spieler,
+      case when hatte_alt then 'verbessert' else 'mitspieler' end,
+      c.id,
+      c.titel,
+      case when hatte_alt
+        then format('%s hat sich verbessert: %s von %s, jetzt Platz %s.', new.name, new.richtige, c.laender, neu_platz)
+        else format('%s ist neu dabei: %s von %s, Platz %s.', new.name, new.richtige, c.laender, neu_platz)
+      end
+    );
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists neuigkeiten_challenge on public.challenge_ergebnisse;
+create trigger neuigkeiten_challenge
+  after insert on public.challenge_ergebnisse
+  for each row execute function public.neuigkeiten_challenge();
+
+-- Neuer Bestenlisten-Eintrag: alle benachrichtigen, deren Eintrag in den sichtbaren Top 20
+-- dadurch einen Platz verliert (pro Person nur der beste betroffene Eintrag)
+create or replace function public.neuigkeiten_bestenliste()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.neuigkeiten (spieler, art, modus, titel, text)
+  select r.spieler, 'verdraengt', new.modus, 'Bestenliste ' || new.modus,
+    case when r.platz > 20
+      then format('%s hat dich aus den Top 20 verdrängt.', new.name)
+      else format('%s hat dich verdrängt. Du bist jetzt Platz %s.', new.name, r.platz)
+    end
+  from (
+    select distinct on (x.spieler) x.spieler, x.platz
+    from (
+      select b.spieler, b.id, row_number() over (order by b.richtige desc, b.zeit_ms asc, b.created_at asc, b.id asc) as platz
+      from public.bestenliste b
+      where b.modus = new.modus
+    ) x
+    where x.spieler is not null
+    order by x.spieler, x.platz
+  ) r
+  where r.spieler is distinct from new.spieler
+    -- liegt jetzt hinter dem neuen Eintrag und war vorher in den Top 20
+    and r.platz > (
+      select count(*) from public.bestenliste b
+      where b.modus = new.modus
+        and (-b.richtige, b.zeit_ms, b.created_at, b.id) <= (-new.richtige, new.zeit_ms, new.created_at, new.id)
+    )
+    and r.platz - 1 <= 20;
+  return null;
+end;
+$$;
+
+drop trigger if exists neuigkeiten_bestenliste on public.bestenliste;
+create trigger neuigkeiten_bestenliste
+  after insert on public.bestenliste
+  for each row execute function public.neuigkeiten_bestenliste();
+
+-- Neuigkeiten eines Geräts für die Glocke (letzte 30 Tage)
+create or replace function public.meine_neuigkeiten(p_spieler uuid)
+returns table (id bigint, created_at timestamptz, art text, challenge_id text, modus text, titel text, text text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select n.id, n.created_at, n.art, n.challenge_id, n.modus, n.titel, n.text
+  from public.neuigkeiten n
+  where n.spieler = p_spieler and n.created_at > now() - interval '30 days'
+  order by n.created_at desc, n.id desc
+  limit 50;
+$$;
+
+-- Ältere eigene Challenges (vor dieser Version erstellt) nachträglich dem Gerät zuordnen
+create or replace function public.challenge_ersteller_merken(p_id text, p_spieler uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.challenges set ersteller_spieler = p_spieler where id = p_id and ersteller_spieler is null;
+$$;
+
+create or replace function public.push_abo_speichern(p_spieler uuid, p_endpoint text, p_p256dh text, p_auth text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  insert into public.push_abos (endpoint, spieler, p256dh, auth)
+  values (p_endpoint, p_spieler, p_p256dh, p_auth)
+  on conflict (endpoint) do update set spieler = excluded.spieler, p256dh = excluded.p256dh, auth = excluded.auth;
+$$;
+
+create or replace function public.push_abo_loeschen(p_endpoint text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.push_abos where endpoint = p_endpoint;
+$$;
+
+revoke all on function public.neuigkeiten_challenge(), public.neuigkeiten_bestenliste() from public, anon, authenticated;
+grant execute on function public.meine_neuigkeiten(uuid), public.challenge_ersteller_merken(text, uuid),
+  public.push_abo_speichern(uuid, text, text, text), public.push_abo_loeschen(text) to anon, authenticated;

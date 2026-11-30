@@ -66,3 +66,18 @@ Gesperrte Wörter für Namen und Challenge-Titel stehen in der Supabase-Tabelle 
 - Ein Wort freigeben: im Table Editor `aktiv` auf `false` setzen, nicht löschen (sonst kommt es beim nächsten Abgleich zurück).
 
 Die GitHub-Action „Sperrwörter abgleichen“ ergänzt die Liste am 1. jedes Monats (auch manuell startbar unter Actions). Sie braucht die Repository-Secrets `SUPABASE_URL` und `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API Keys → secret/service_role). Dieser Schlüssel darf nur als Secret hinterlegt werden, nie im Code.
+
+## Benachrichtigungen
+
+Die App meldet, wenn bei einer eigenen Challenge jemand neu dabei ist oder sich verbessert, wenn man in einer mitgespielten Challenge überholt wird und wenn der eigene Eintrag in den Top 20 der Bestenliste einen Platz verliert.
+
+- **Glocke** oben rechts auf der Startseite (für alle, ohne Erlaubnis): Die Datenbank schreibt die Neuigkeiten per Trigger in die Tabelle `neuigkeiten`, die App liest sie über `meine_neuigkeiten(spieler)`. Was gelesen ist, merkt sich das Gerät (`laenderquiz:gelesen`). Challenges mit Neuigkeiten sind unter „Meine Challenges“ rot markiert.
+- **Push** (nach Erlaubnis, Kachel nach dem Erstellen oder Spielen einer Challenge, Schalter unten in der Glocke): Abos stehen in `push_abos`. Die Edge Function `supabase/functions/benachrichtigen` verschickt offene Neuigkeiten; die erste sofort, danach höchstens eine Nachricht pro Stunde und Gerät mit allem, was dazwischen passiert ist. Auf dem iPhone geht Push nur in der installierten App (Safari → Teilen → Zum Home-Bildschirm), und die installierte App hat dort einen eigenen Speicher.
+
+Einrichten (einmalig):
+
+1. `supabase/schema.sql` im SQL Editor erneut ausführen (idempotent).
+2. In GitHub unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen: `SUPABASE_ACCESS_TOKEN` (Supabase → Account → Access Tokens) und `VAPID_PRIVATE_KEY` (privater Schlüssel passend zum öffentlichen in `src/push.ts`). Danach die Action **Supabase-Funktion veröffentlichen** einmal von Hand starten; sie setzt die Schlüssel und veröffentlicht die Funktion ohne JWT-Prüfung.
+3. `supabase/push-versand.sql` im SQL Editor ausführen: stößt den Versand jede Minute an (pg_cron, pg_net) und löscht Neuigkeiten nach 30 Tagen.
+
+Ohne Schritt 2 und 3 funktioniert die Glocke trotzdem, nur Push-Nachrichten kommen nicht an. Kosten: im Gratis-Kontingent von Supabase.

@@ -19,6 +19,8 @@ export interface Entry {
   richtige: number;
   zeit_ms: number;
   created_at?: string;
+  // Geräte-Kennung, damit die Person erfährt, wenn sie verdrängt wird
+  spieler?: string;
 }
 
 // Mehr richtige zuerst, dann kürzere Zeit, dann wer zuerst eingetragen hat
@@ -78,7 +80,13 @@ export async function submitEntry(entry: Entry, fragen: number, fetchFn: Fetch =
   await request(fetchFn, TABLE, {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ modus: entry.modus, name: entry.name, richtige: entry.richtige, zeit_ms: Math.round(entry.zeit_ms) }),
+    body: JSON.stringify({
+      modus: entry.modus,
+      name: entry.name,
+      richtige: entry.richtige,
+      zeit_ms: Math.round(entry.zeit_ms),
+      ...(entry.spieler ? { spieler: entry.spieler } : {}),
+    }),
   });
   // Platz = Zahl der besseren Einträge + 1
   const better = `or=(richtige.gt.${entry.richtige},and(richtige.eq.${entry.richtige},zeit_ms.lt.${Math.round(entry.zeit_ms)}))`;
