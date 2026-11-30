@@ -77,7 +77,8 @@ Die App meldet, wenn bei einer eigenen Challenge jemand neu dabei ist oder sich 
 Einrichten (einmalig):
 
 1. `supabase/schema.sql` im SQL Editor erneut ausführen (idempotent).
-2. In GitHub unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen: `SUPABASE_ACCESS_TOKEN` (Supabase → Account → Access Tokens) und `VAPID_PRIVATE_KEY` (privater Schlüssel passend zum öffentlichen in `src/push.ts`). Danach die Action **Supabase-Funktion veröffentlichen** einmal von Hand starten; sie setzt die Schlüssel und veröffentlicht die Funktion ohne JWT-Prüfung.
-3. `supabase/push-versand.sql` im SQL Editor ausführen: stößt den Versand jede Minute an (pg_cron, pg_net) und löscht Neuigkeiten nach 30 Tagen.
+2. Den privaten VAPID-Schlüssel (passend zum öffentlichen in `src/push.ts`) im Vault ablegen: `select vault.create_secret('<privater Schlüssel>', 'laenderquiz_vapid_private_key');`
+3. Die Edge Function `supabase/functions/benachrichtigen` ohne JWT-Prüfung veröffentlichen, entweder im Dashboard, per Supabase CLI (`supabase functions deploy benachrichtigen --no-verify-jwt`) oder mit der Action **Supabase-Funktion veröffentlichen** (braucht die Secrets `SUPABASE_ACCESS_TOKEN` und `VAPID_PRIVATE_KEY`).
+4. `supabase/push-versand.sql` im SQL Editor ausführen: stößt den Versand jede Minute an (pg_cron, pg_net) und löscht Neuigkeiten nach 30 Tagen.
 
-Ohne Schritt 2 und 3 funktioniert die Glocke trotzdem, nur Push-Nachrichten kommen nicht an. Kosten: im Gratis-Kontingent von Supabase.
+Ohne die Schritte 2 bis 4 funktioniert die Glocke trotzdem, nur Push-Nachrichten kommen nicht an. Kosten: im Gratis-Kontingent von Supabase.
