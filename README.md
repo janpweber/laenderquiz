@@ -52,6 +52,12 @@ Die Flaggen für den Hinweis stammen aus [flag-icons](https://github.com/lipis/f
 
 Ziel und Umsetzungsschritte stehen in [docs/prd](docs/prd/laenderquiz.md).
 
+## Hauptstädte
+
+Der Modus „Hauptstädte“ (eigene Karte auf dem Start) zeigt Umriss, Flagge und Namen eines Landes. Man tippt auf der Karte einen von vier Punkten (1 bis 4) und wählt darunter einen von vier Namen (A bis D); je ein Punkt für Lage und Name. Die falschen Punkte sind die größten Städte des Landes (mit Mindestabstand, sonst freie Stellen im Umriss), die falschen Namen bis zu zwei große Städte des Landes und Hauptstädte aus der Nachbarschaft. Winzige Staaten (nur „Schwer“) und Länder, deren Hauptstadt außerhalb des gezeigten Umrisses liegt, haben nur die Namensfrage. Bei mehreren Hauptstädten (z. B. Bolivien) steht pro Frage eine zur Wahl, jede zählt als richtig, und die Auflösung erklärt beide. Kein Zeitlimit, keine Bestenliste; Üben hat einen eigenen Verlauf (`laenderquiz:verlauf-hauptstaedte`).
+
+Daten: `src/capitals.generated.json`, erzeugt mit `npm run build:capitals -- <Pfad zu ne_10m_populated_places.geojson>` aus [Natural Earth Populated Places](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) (Public Domain). Sonderfälle (mehrere Hauptstädte, Erklärtexte, deutsche Namen, Originalnamen) stehen oben in `scripts/build-capitals.mjs`.
+
 ## Challenges
 
 Über „Challenge erstellen“ legt man Bedingungen fest (Region, Anzahl, Tempo, gleiche Länder, Versuche) und teilt einen Link `…/laenderquiz/?c=<id>`. Gespeichert wird in den Supabase-Tabellen `challenges` und `challenge_ergebnisse`. Dafür muss `supabase/schema.sql` einmal (erneut) im SQL Editor ausgeführt werden; das Skript ist idempotent und lässt die Bestenliste unverändert. Löschen geht im Table Editor, beim Löschen einer Challenge verschwinden ihre Ergebnisse mit.

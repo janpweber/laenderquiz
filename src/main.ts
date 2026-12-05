@@ -49,8 +49,20 @@ import {
   playedChallengeIds,
   rememberChallenge,
 } from './challenge';
-import { loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
-import { TEMPOS, loadSettings, normalize, saveSettings, summary, type Settings } from './settings';
+import { CAPITAL_KEY, loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
+import {
+  answerCapital,
+  capitalFinished,
+  createCapitalRound,
+  createCapitalRoundFrom,
+  endCapitalRound,
+  fullyCorrect,
+  type CapitalQuestion,
+  type CapitalRound,
+  type CapitalTable,
+  type City,
+} from './capitals';
+import { CAPITAL_SETTINGS_KEY, TEMPOS, loadSettings, normalize, saveSettings, summary, type Settings } from './settings';
 import { canInstall, install, onInstallChange } from './install';
 import {
   claimChallenge,
@@ -68,8 +80,10 @@ import { disablePush, enablePush, pushState, refreshPush, type PushState } from 
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const pool = (s: Settings) => filterCountries(allCountries, s);
-let settings: Settings = normalize(loadSettings(), allCountries.length);
-settings = normalize(settings, pool(settings).length);
+let freeSettings: Settings = normalize(loadSettings(), allCountries.length);
+freeSettings = normalize(freeSettings, pool(freeSettings).length);
+let capitalSettings: Settings = { ...normalize(loadSettings(CAPITAL_SETTINGS_KEY), allCountries.length), tempo: 0 };
+capitalSettings = { ...normalize(capitalSettings, pool(capitalSettings).length), tempo: 0 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -95,6 +109,7 @@ const ICONS = {
   list: 'M9 7 H18 M9 12 H18 M9 17 H18 M5.5 7 H6 M5.5 12 H6 M5.5 17 H6',
   download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 20 H19',
   bell: 'M6 16 V11 A6 6 0 0 1 18 11 V16 L19.5 17.5 H4.5 Z M10 19.5 A2 2 0 0 0 14 19.5',
+  pin: 'M12 21 C9 17 6 13.5 6 10 A6 6 0 0 1 18 10 C18 13.5 15 17 12 21 Z M12 7.5 A2.5 2.5 0 1 1 12 12.5 A2.5 2.5 0 1 1 12 7.5',
 };
 
 function icon(content: keyof typeof ICONS | string): HTMLSpanElement {
@@ -190,7 +205,7 @@ function outline(country: Country): SVGSVGElement {
 
 // Einstellungen der laufenden Runde. Für die Bestenliste zählt nur, was über
 // „Rangliste“ gestartet wurde, freies Spiel nie (auch nicht mit gleichen Einstellungen).
-let active: Settings = settings;
+let active: Settings = freeSettings;
 let activeRanked: RankedMode | undefined;
 // Laufende Challenge-Runde: welche Challenge, welcher Versuch, unter welchem Namen
 let activeChallenge: { challenge: Challenge; attempt: number; name: string } | undefined;
@@ -208,15 +223,23 @@ function startRanked(mode: RankedMode) {
 }
 const newRound = () => startRound(active, activeRanked);
 
-function showSettings() {
+// Einstellungen für das freie Spiel oder den Modus „Hauptstädte“ (dort ohne Tempo)
+function showSettings(capitals = false) {
+  const settings = capitals ? capitalSettings : freeSettings;
   const available = pool(settings).length;
   const isCustom = typeof settings.length === 'number' && settings.length !== 10 && settings.length !== 20;
   const update = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
     // Bei weniger verfügbaren Ländern die eigene Zahl mitkürzen
-    settings = typeof next.length === 'number' ? { ...next, length: clampLength(next.length, pool(next).length) } : next;
-    saveSettings(settings);
-    showSettings();
+    const fixed = typeof next.length === 'number' ? { ...next, length: clampLength(next.length, pool(next).length) } : next;
+    if (capitals) {
+      capitalSettings = { ...fixed, tempo: 0 };
+      saveSettings(capitalSettings, CAPITAL_SETTINGS_KEY);
+    } else {
+      freeSettings = fixed;
+      saveSettings(freeSettings);
+    }
+    showSettings(capitals);
   };
 
   const custom = el('input', {
@@ -245,7 +268,7 @@ function showSettings() {
 
   app.replaceChildren(
     el('section', { className: 'screen settings' }, [
-      el('p', { className: 'kicker' }, ['Freies Spiel']),
+      el('p', { className: 'kicker' }, [capitals ? 'Hauptstädte' : 'Freies Spiel']),
       el('h1', {}, ['Einstellungen']),
       el('h2', {}, ['Rundenlänge']),
       chips<string>(
@@ -280,15 +303,29 @@ function showSettings() {
         (v) => settings.difficulty === v,
         (v) => update({ difficulty: v }),
       ),
-      el('p', { className: 'hint' }, ['„Schwer“ enthält auch 24 winzige Staaten wie Monaco oder Tuvalu.']),
-      el('h2', {}, ['Tempo']),
-      chips(
-        TEMPOS.map((t) => ({ label: t === 0 ? 'Ohne Limit' : `${t} s`, value: t })),
-        (v) => (settings.tempo ?? 0) === v,
-        (v) => update({ tempo: v }),
+      el('p', { className: 'hint' }, [
+        capitals
+          ? '„Schwer“ enthält auch 24 winzige Staaten wie Monaco oder Tuvalu. Dort fragen wir nur nach dem Namen.'
+          : '„Schwer“ enthält auch 24 winzige Staaten wie Monaco oder Tuvalu.',
+      ]),
+      ...(capitals
+        ? []
+        : [
+            el('h2', {}, ['Tempo']),
+            chips(
+              TEMPOS.map((t) => ({ label: t === 0 ? 'Ohne Limit' : `${t} s`, value: t })),
+              (v) => (settings.tempo ?? 0) === v,
+              (v) => update({ tempo: v }),
+            ),
+            el('p', { className: 'hint' }, ['Mit Limit hast du so viele Sekunden pro Land, danach kommt das nächste.']),
+          ]),
+      card(
+        'Los geht’s',
+        'play',
+        () => (capitals ? startCapitalRound(settings) : startRound(settings)),
+        'primary',
+        summary(settings, available),
       ),
-      el('p', { className: 'hint' }, ['Mit Limit hast du so viele Sekunden pro Land, danach kommt das nächste.']),
-      card('Los geht’s', 'play', () => startRound(settings), 'primary', summary(settings, available)),
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
@@ -313,7 +350,8 @@ function showStart() {
         : []),
       map(),
       card('Rangliste', 'trophy', showRanked, 'primary highlight', 'Welt oder Kontinent · mit Bestenliste'),
-      card('Freies Spiel', 'play', showSettings, 'secondary', summary(settings, pool(settings).length)),
+      card('Freies Spiel', 'play', () => showSettings(), 'secondary', summary(freeSettings, pool(freeSettings).length)),
+      card('Hauptstädte', 'pin', () => showSettings(true), 'secondary', summary(capitalSettings, pool(capitalSettings).length)),
       card('Üben', 'again', showPractice, 'secondary', practiceSummary()),
       card('Freunde herausfordern', 'flag', () => showChallengeCreate(), 'secondary', 'Challenge per Link'),
       ...(mine.length
@@ -987,7 +1025,7 @@ const byCode = new Map(allCountries.map((c) => [c.code, c as Country]));
 const toCountries = (codes: string[]) => codes.map((c) => byCode.get(c)).filter((c): c is Country => !!c);
 
 function practiceSummary(): string {
-  const open = mistakes(loadHistory(browserStore())).length;
+  const open = mistakes(loadHistory(browserStore())).length + mistakes(loadHistory(browserStore(), CAPITAL_KEY)).length;
   return open ? `${open} Fehler zum Wiederholen` : 'Fehler und zuletzt gespielte Länder';
 }
 
@@ -1019,7 +1057,21 @@ function showPractice() {
     option('Letzte 20 Länder', last20, 'secondary', 'Noch nichts gespielt'),
     option('Letzte 50 Länder', last50, 'secondary', 'Noch nichts gespielt'),
   ];
-  cards.forEach((c) => c.classList.contains('disabled') && (c.disabled = true));
+  // Hauptstädte mit eigenem Verlauf
+  const capitalHistory = loadHistory(browserStore(), CAPITAL_KEY);
+  const capitalOpen = toCountries(mistakes(capitalHistory));
+  const capitalLast20 = toCountries(recentCountries(capitalHistory, 20));
+  const capitalOption = (label: string, countries: Country[], className: string, empty: string) =>
+    countries.length
+      ? card(label, 'pin', () => startCapitalPractice(label, countries), className, `${countries.length} ${countries.length === 1 ? 'Land' : 'Länder'}`)
+      : card(label, 'pin', () => {}, `${className} disabled`, empty);
+  const capitalCards = capitalHistory.length
+    ? [
+        capitalOption('Meine Hauptstadt-Fehler', capitalOpen, 'secondary', 'Gerade keine offenen Fehler'),
+        capitalOption('Letzte 20 Hauptstädte', capitalLast20, 'secondary', 'Noch nichts gespielt'),
+      ]
+    : [];
+  [...cards, ...capitalCards].forEach((c) => c.classList.contains('disabled') && (c.disabled = true));
   app.replaceChildren(
     el('section', { className: 'screen practice' }, [
       el('p', { className: 'kicker' }, ['Üben']),
@@ -1028,6 +1080,7 @@ function showPractice() {
         'Übungsrunden zählen nicht für Rekord und Bestenliste. Ein Fehler gilt als gelernt, wenn du das Land zweimal hintereinander richtig hattest.',
       ]),
       ...cards,
+      ...(capitalCards.length ? [el('h2', { className: 'practice-heading' }, ['Hauptstädte']), ...capitalCards] : []),
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
@@ -1056,6 +1109,310 @@ function showPracticeResult(round: Round, current: NonNullable<typeof activePrac
     card('Zum Start', 'arrow', showStart, 'secondary'),
   ]);
   app.replaceChildren(screen);
+}
+
+// ---------------------------------------------------------------------------
+// Hauptstädte: Lage auf der Karte (1 bis 4) und Name (A bis D)
+// ---------------------------------------------------------------------------
+
+// Hauptstadt-Daten (ca. 45 KB) erst laden, wenn jemand den Modus startet
+let capitalTable: CapitalTable = {};
+let capitalsLoading: Promise<void> | undefined;
+function loadCapitals(): Promise<void> {
+  capitalsLoading ??= import('./capitals.generated.json').then(
+    (m) => void (capitalTable = (m.default ?? m) as unknown as CapitalTable),
+    (e) => {
+      capitalsLoading = undefined; // beim nächsten Tipp neu versuchen
+      throw e;
+    },
+  );
+  return capitalsLoading;
+}
+// Laufende Hauptstadt-Runde: mit welchen Einstellungen, beim Üben welche Länder
+let activeCapital: { settings: Settings; practice?: { label: string; countries: Country[] } } = { settings: capitalSettings };
+const capitalRecordKey = (s: Settings) => `hauptstadt|${recordKey(s)}`;
+
+async function startCapitalRound(s: Settings) {
+  if (!(await capitalsReady())) return;
+  activeCapital = { settings: s };
+  showCapitalQuestion(createCapitalRound(pool(s), capitalTable, { length: s.length }));
+}
+
+async function startCapitalPractice(label: string, countries: Country[]) {
+  if (countries.length === 0 || !(await capitalsReady())) return;
+  activeCapital = { settings: capitalSettings, practice: { label, countries } };
+  showCapitalQuestion(createCapitalRoundFrom(countries, allCountries, capitalTable));
+}
+
+// Ohne Netz (Daten noch nicht im Cache) freundlich melden statt nichts zu tun
+async function capitalsReady(): Promise<boolean> {
+  try {
+    await loadCapitals();
+    return true;
+  } catch {
+    alertBox('Die Hauptstädte konnten nicht geladen werden. Prüfe die Verbindung und versuche es nochmal.');
+    return false;
+  }
+}
+
+function alertBox(text: string) {
+  const box = el('p', { className: 'load-error', role: 'alert' }, [text]);
+  app.querySelector('.load-error')?.remove();
+  app.querySelector('.screen')?.append(box);
+}
+
+const inView = (c: City) => c.x >= 0 && c.x <= 1000 && c.y >= 0 && c.y <= 1000;
+
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Städtenamen neben den Punkten: je Name die Seite (rechts, links, oben, unten),
+// die am wenigsten mit Punkten, schon gesetzten Namen und dem Bildrand kollidiert
+type Box = [number, number, number, number];
+const overlap = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+function placeLabels(items: { city: City; bold: boolean }[], dots: City[]): SVGTextElement[] {
+  const R = 70;
+  const taken: Box[] = dots.map((d) => [d.x - R, d.y - R, d.x + R, d.y + R]);
+  return items.map(({ city: c, bold }) => {
+    const w = c.name.length * (bold ? 36 : 33);
+    const options: { x: number; y: number; anchor: string; box: Box }[] = [
+      { x: c.x + 80, y: c.y + 22, anchor: 'start', box: [c.x + 76, c.y - 32, c.x + 80 + w, c.y + 40] },
+      { x: c.x - 80, y: c.y + 22, anchor: 'end', box: [c.x - 80 - w, c.y - 32, c.x - 76, c.y + 40] },
+      { x: c.x, y: c.y - 84, anchor: 'middle', box: [c.x - w / 2, c.y - 136, c.x + w / 2, c.y - 66] },
+      { x: c.x, y: c.y + 126, anchor: 'middle', box: [c.x - w / 2, c.y + 74, c.x + w / 2, c.y + 144] },
+    ];
+    const cost = (o: (typeof options)[number]) =>
+      taken.reduce((sum, t) => sum + overlap(o.box, t), 0) +
+      (Math.max(0, -o.box[0]) + Math.max(0, o.box[2] - 1000) + Math.max(0, -o.box[1]) + Math.max(0, o.box[3] - 1000)) * 80;
+    const best = options.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    // etwas Luft um jeden Namen, damit Nachbarn sich nicht berühren
+    const [x0, y0, x1, y1] = best.box;
+    taken.push([x0 - 14, y0 - 16, x1 + 14, y1 + 16]);
+    return svgEl('text', { class: bold ? 'city-label capital' : 'city-label', x: best.x, y: best.y, 'text-anchor': best.anchor }, c.name);
+  });
+}
+
+function checkMark(c: City): SVGGElement {
+  const g = svgEl('g', { class: 'pt capital', transform: `translate(${c.x} ${c.y})` });
+  g.append(svgEl('circle', { r: 68 }), svgEl('path', { d: 'M-28 0 l20 22 l38 -42' }));
+  return g;
+}
+
+// Karte mit den vier Punkten. Vor der Antwort antippbar, danach mit Auflösung.
+function drawCapitalMarkers(
+  layer: SVGGElement,
+  q: CapitalQuestion,
+  state: { selected: number | null; reveal?: boolean },
+  onpick?: (i: number) => void,
+) {
+  layer.replaceChildren();
+  const isCapital = (c: City) => q.capitals.some((k) => k.name === c.name);
+  if (!state.reveal) {
+    q.points.forEach((p, i) => {
+      const g = svgEl('g', {
+        class: `pt choice${state.selected === i ? ' selected' : ''}`,
+        transform: `translate(${p.x} ${p.y})`,
+        role: 'button',
+        tabindex: 0,
+        'aria-label': `Punkt ${i + 1}`,
+        'aria-pressed': String(state.selected === i),
+      });
+      // Größere unsichtbare Tippfläche, damit der Daumen trifft
+      g.append(svgEl('circle', { class: 'hit', r: 100 }), svgEl('circle', { r: 68 }), svgEl('text', { y: 27 }, String(i + 1)));
+      g.addEventListener('click', () => onpick?.(i));
+      g.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onpick?.(i);
+        }
+      });
+      layer.append(g);
+    });
+    return;
+  }
+  const named: { city: City; bold: boolean }[] = [];
+  q.points.forEach((p, i) => {
+    if (isCapital(p)) return;
+    const chosen = state.selected === i;
+    const g = svgEl('g', { class: `pt${chosen ? ' wrong' : ' other'}`, transform: `translate(${p.x} ${p.y})` });
+    g.append(svgEl('circle', { r: chosen ? 62 : 50 }));
+    if (chosen) g.append(svgEl('path', { d: 'M-22 -22 l44 44 M22 -22 l-44 44' }));
+    layer.append(g);
+    if (p.name) named.push({ city: p, bold: false });
+  });
+  // Alle Hauptstädte mit Haken, auch eine zweite, die nicht zur Wahl stand
+  const capitals = q.capitals.filter(inView);
+  for (const c of capitals) layer.append(checkMark(c));
+  layer.append(...placeLabels([...capitals.map((city) => ({ city, bold: true })), ...named], [...q.points, ...capitals]));
+}
+
+function showCapitalQuestion(round: CapitalRound) {
+  if (capitalFinished(round)) return showCapitalResult(round);
+  const q = round.questions[round.index];
+  const practice = activeCapital.practice;
+  const placeAsked = q.points.length > 0;
+  let selectedPoint: number | null = null;
+  let selectedName: number | null = null;
+  let latest = round;
+  const clock = startQuestionClock(() => performance.now());
+
+  const shape = outline(q.country);
+  shape.setAttribute('aria-label', `Umriss von ${q.country.name}`);
+  const layer = svgEl('g', { class: 'markers' });
+  shape.append(layer);
+  const stage = el('div', { className: 'stage' }, [shape]);
+  const url = flagUrl(q.country.code);
+
+  const prompt = el('p', { className: placeAsked ? 'prompt' : 'prompt muted' }, [
+    placeAsked ? 'Tippe auf die Hauptstadt (1–4) und wähle ihren Namen' : 'Kleiner Staat: nur den Namen wählen · 1 Punkt',
+  ]);
+  const feedback = el('p', { className: 'feedback', ariaLive: 'polite' });
+  const info = el('p', { className: 'capital-info', hidden: true });
+  const next = card('Weiter', 'arrow', () => {}, 'primary next');
+  next.hidden = true;
+
+  const buttons = q.names.map((c, i) =>
+    card(c.name, 'ABCD'[i], () => pickName(i), 'option'),
+  );
+
+  const redraw = () => drawCapitalMarkers(layer, q, { selected: selectedPoint }, pickPoint);
+  function pickPoint(i: number) {
+    selectedPoint = i;
+    redraw();
+    if (selectedName !== null) evaluate();
+  }
+  function pickName(i: number) {
+    selectedName = i;
+    buttons.forEach((b, j) => b.classList.toggle('picked', j === i));
+    if (!placeAsked || selectedPoint !== null) evaluate();
+  }
+
+  function evaluate() {
+    const result = answerCapital(round, { point: selectedPoint, name: selectedName! }, clock.elapsed());
+    latest = result.round;
+    recordAnswer(browserStore(), q.country.code, fullyCorrect(result), CAPITAL_KEY);
+    drawCapitalMarkers(layer, q, { selected: selectedPoint, reveal: true });
+    prompt.hidden = true;
+    buttons.forEach((button, i) => {
+      button.disabled = true;
+      button.classList.remove('picked');
+      const c = q.names[i];
+      if (q.capitals.some((k) => k.name === c.name)) button.classList.add('correct');
+      else if (i === selectedName) button.classList.add('wrong');
+      if (c.orig) button.querySelector('.label')!.append(el('small', { className: 'orig' }, [c.orig]));
+    });
+    const { placeCorrect, nameCorrect } = result;
+    const all = nameCorrect && placeCorrect !== false;
+    feedback.textContent = !placeAsked
+      ? nameCorrect
+        ? 'Richtig! +1'
+        : 'Leider falsch.'
+      : placeCorrect && nameCorrect
+        ? 'Beides richtig! +2'
+        : placeCorrect
+          ? 'Lage richtig, Name falsch · +1'
+          : nameCorrect
+            ? 'Lage falsch, Name richtig · +1'
+            : 'Leider beides falsch.';
+    feedback.className = `feedback ${all ? 'good' : 'bad'}`;
+    if (!all && !q.info) feedback.append(el('small', {}, [`Die Hauptstadt ist ${q.capital.name}.`]));
+    if (q.info) {
+      info.textContent = q.info;
+      info.hidden = false;
+    }
+    const done = capitalFinished(result.round);
+    next.querySelector('.label')!.textContent = done ? 'Zum Ergebnis' : 'Weiter';
+    next.onclick = () => showCapitalQuestion(result.round);
+    next.hidden = false;
+    if (done) abort.hidden = true;
+    next.focus();
+  }
+
+  const abort = el('button', { className: 'text-button abort', onclick: showStart }, ['Quiz abbrechen']);
+  abort.hidden = !!round.endless;
+  redraw();
+
+  app.replaceChildren(
+    el('section', { className: 'screen game capitals' }, [
+      ...(practice ? [el('p', { className: 'badge' }, [`Üben · ${practice.label}`])] : []),
+      el('header', { className: 'status' }, [
+        el('span', {}, [round.endless ? `Frage ${round.index + 1}` : `Frage ${round.index + 1} von ${round.questions.length}`]),
+        el('span', {}, [`${round.score} ${round.score === 1 ? 'Punkt' : 'Punkte'}`]),
+      ]),
+      el('div', { className: 'country-title' }, [
+        ...(url ? [el('img', { src: url, alt: `Flagge von ${q.country.name}` })] : []),
+        el('span', {}, [q.country.name]),
+      ]),
+      stage,
+      prompt,
+      el('div', { className: 'options' }, buttons),
+      feedback,
+      info,
+      next,
+      abort,
+      ...(round.endless
+        ? [el('button', { className: 'text-button', onclick: () => finishCapital(endCapitalRound(latest)) }, ['Runde beenden'])]
+        : []),
+    ]),
+  );
+}
+
+function finishCapital(round: CapitalRound) {
+  if (round.questions.length === 0) return showStart();
+  showCapitalResult(round);
+}
+
+function capitalRecordText(entry: RecordEntry): string {
+  return `${entry.score} von ${entry.total} Punkten`;
+}
+
+const capitalMistakes = () => toCountries(mistakes(loadHistory(browserStore(), CAPITAL_KEY)));
+
+function showCapitalResult(round: CapitalRound) {
+  const { settings: s, practice } = activeCapital;
+  const asked = round.questions.length;
+  const open = capitalMistakes();
+  let record: HTMLElement | undefined;
+  if (!practice) {
+    const update = submitResult(browserStore(), capitalRecordKey(s), { score: round.score, total: round.possible, ms: round.totalMs });
+    record = update.isNew
+      ? el('p', { className: 'record new' }, [
+          el('span', {}, [update.previous ? 'Neuer Rekord!' : 'Dein erster Rekord']),
+          update.previous ? `Bisher: ${capitalRecordText(update.previous)}` : summary(s, pool(s).length),
+        ])
+      : el('p', { className: 'record' }, [el('span', {}, ['Dein Rekord']), capitalRecordText(update.best)]);
+  }
+  const parts = [
+    ...(round.placeAsked ? [`Lage ${round.placeRight} von ${round.placeAsked}`] : []),
+    `Name ${round.nameRight} von ${asked}`,
+  ];
+  const countries = round.questions.slice(0, round.answers.length).map((q) => q.country);
+  app.replaceChildren(
+    el('section', { className: 'screen result' }, [
+      withClass(regionArt(practice ? 'Welt' : s.continent), 'small'),
+      el('p', { className: 'kicker' }, [practice ? `Hauptstädte üben · ${practice.label}` : 'Hauptstädte']),
+      el('h1', {}, ['Geschafft!']),
+      el('p', { className: 'score' }, [`${round.score} von ${round.possible}`]),
+      el('p', { className: 'lead' }, [round.score === round.possible ? 'Perfekt, alles richtig!' : 'Punkte']),
+      el('p', { className: 'time' }, [parts.join(' · ')]),
+      ...(record ? [record] : []),
+      practice
+        ? card('Nochmal dieselben Länder', 'again', () => startCapitalPractice(practice.label, practice.countries), 'primary')
+        : card('Neue Runde', 'again', () => startCapitalRound(s), 'primary', summary(s, pool(s).length)),
+      ...(open.length
+        ? [card('Meine Hauptstadt-Fehler üben', 'again', () => startCapitalPractice('Meine Fehler', open), 'secondary', `${open.length} ${open.length === 1 ? 'Land' : 'Länder'}`)]
+        : []),
+      ...(practice
+        ? []
+        : [card('Diese Länder üben', 'again', () => startCapitalPractice('Diese Länder', countries), 'secondary', 'Gleiche Länder, neue Reihenfolge, zählt nicht')]),
+      card('Zum Start', 'arrow', showStart, 'secondary'),
+    ]),
+  );
 }
 
 // ---------------------------------------------------------------------------
