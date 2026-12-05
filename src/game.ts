@@ -77,7 +77,7 @@ const OPTION_COUNT = 4;
 
 // Falsche Antworten bevorzugt aus derselben Teilregion, dann vom selben
 // Kontinent, dann aus aller Welt. So ist die Frage nicht zu leicht.
-function pickDistractors(country: Country, pool: Country[], rng: Rng): Country[] {
+export function pickDistractors(country: Country, pool: Country[], rng: Rng, count = OPTION_COUNT - 1): Country[] {
   const others = shuffle(
     pool.filter((c) => c.code !== country.code),
     rng,
@@ -87,7 +87,7 @@ function pickDistractors(country: Country, pool: Country[], rng: Rng): Country[]
     others.filter((c) => c.continent !== undefined && c.continent === country.continent && c.subregion !== country.subregion),
     others.filter((c) => c.continent === undefined || c.continent !== country.continent),
   ];
-  return tiers.flat().slice(0, OPTION_COUNT - 1);
+  return tiers.flat().slice(0, count);
 }
 
 export function createRound(countries: Country[], settings: RoundSettings, rng: Rng = Math.random): Round {

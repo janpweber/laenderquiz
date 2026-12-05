@@ -9,7 +9,8 @@
     "test": "vitest run",
     "build:data": "node scripts/build-countries.mjs",
     "test:e2e": "playwright test",
-    "build:og": "node scripts/build-og.mjs"
+    "build:og": "node scripts/build-og.mjs",
+    "build:capitals": "node scripts/build-capitals.mjs"
   },
   "repository": {
     "type": "git",

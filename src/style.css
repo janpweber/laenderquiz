@@ -674,3 +674,60 @@ button {
 .card.push-invite .icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .push-slot:empty { display: none; }
 .push-row:empty { display: none; }
+
+/* Hauptstädte: Land mit Flagge über der Karte, Punkte 1 bis 4 in der Karte */
+.country-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-weight: 900;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.country-title img { height: 26px; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid #c9c9c9; flex: none; }
+.capitals .outline .markers circle,
+.capitals .outline .markers path { vector-effect: none; stroke-linejoin: round; }
+.capitals .pt circle { fill: var(--white); stroke: var(--black); stroke-width: 8px; }
+.capitals .pt circle.hit { fill: transparent; stroke: none; }
+.capitals .pt text { font: 900 76px 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: middle; fill: var(--black); pointer-events: none; }
+.capitals .pt.choice { cursor: pointer; outline: none; }
+.capitals .pt.choice:focus-visible circle:not(.hit) { stroke: var(--red-dark); stroke-width: 14px; }
+.capitals .pt.selected circle:not(.hit) { fill: var(--black); }
+.capitals .pt.selected text { fill: var(--white); }
+.capitals .pt.other circle { opacity: 0.9; }
+.capitals .pt.wrong circle,
+.capitals .pt.capital circle { fill: var(--black); stroke: var(--white); stroke-width: 10px; }
+.capitals .outline .markers .pt path { fill: none; stroke: var(--white); stroke-width: 14px; stroke-linecap: round; }
+.capitals .city-label {
+  font: 700 60px 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  fill: var(--black);
+  paint-order: stroke;
+  stroke: var(--white);
+  stroke-width: 14px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.capitals .city-label.capital { font-weight: 900; }
+.capitals .prompt { margin: 0; text-align: center; font-weight: 800; font-size: 0.9rem; }
+.capitals .prompt.muted { color: var(--grey-dark); }
+.capitals .card.picked { border-color: var(--black); }
+.capitals .card.picked .icon { background: var(--black); border-color: var(--black); color: var(--white); }
+.capitals .card .label small.orig { display: block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: none; opacity: 0.85; }
+.capitals .feedback small { display: block; font-size: 0.85rem; font-weight: 600; color: var(--black); }
+.capital-info {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--white);
+  border-left: 4px solid var(--red);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+.practice-heading { margin: 10px 0 0; font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase; }
+/* Mehr Platz für die Karte als im Länderquiz, damit die Punkte gut zu treffen sind */
+.capitals .outline { max-height: 40dvh; aspect-ratio: 1.2; }
+@media (max-height: 700px) { .capitals .outline { max-height: 34dvh; } }
+.load-error { margin: 0; padding: 8px 10px; background: var(--black); color: var(--white); border-radius: 8px; font-size: 0.85rem; font-weight: 700; }

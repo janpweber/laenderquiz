@@ -33,17 +33,20 @@ export function summary(settings: Settings, available: number): string {
   return parts.join(' · ');
 }
 
-export function loadSettings(): unknown {
+// Eigene Einstellungen für den Modus „Hauptstädte“
+export const CAPITAL_SETTINGS_KEY = 'laenderquiz:einstellungen-hauptstaedte';
+
+export function loadSettings(key = STORAGE_KEY): unknown {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {
     return null;
   }
 }
 
-export function saveSettings(settings: Settings): void {
+export function saveSettings(settings: Settings, key = STORAGE_KEY): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(key, JSON.stringify(settings));
   } catch {
     // Ohne Speicher (z. B. privater Modus) gelten die Einstellungen nur bis zum Neuladen
   }

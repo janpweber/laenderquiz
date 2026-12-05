@@ -11,13 +11,15 @@ export interface Store {
 }
 
 const KEY = 'laenderquiz:verlauf';
+// Eigener Verlauf für den Modus „Hauptstädte“: wer den Umriss kennt, kennt nicht die Hauptstadt
+export const CAPITAL_KEY = 'laenderquiz:verlauf-hauptstaedte';
 export const HISTORY_MAX = 200;
 // so oft hintereinander richtig, dann gilt ein Fehler als gelernt
 export const LEARNED_AFTER = 2;
 
-export function loadHistory(store: Store | undefined): HistoryEntry[] {
+export function loadHistory(store: Store | undefined, key = KEY): HistoryEntry[] {
   try {
-    const raw = JSON.parse(store?.getItem(KEY) ?? '[]');
+    const raw = JSON.parse(store?.getItem(key) ?? '[]');
     return Array.isArray(raw)
       ? raw.filter((e): e is HistoryEntry => typeof e?.code === 'string' && typeof e?.correct === 'boolean')
       : [];
@@ -27,10 +29,10 @@ export function loadHistory(store: Store | undefined): HistoryEntry[] {
 }
 
 // Neueste Antwort steht vorn
-export function recordAnswer(store: Store | undefined, code: string, correct: boolean): void {
-  const history = [{ code, correct }, ...loadHistory(store)].slice(0, HISTORY_MAX);
+export function recordAnswer(store: Store | undefined, code: string, correct: boolean, key = KEY): void {
+  const history = [{ code, correct }, ...loadHistory(store, key)].slice(0, HISTORY_MAX);
   try {
-    store?.setItem(KEY, JSON.stringify(history));
+    store?.setItem(key, JSON.stringify(history));
   } catch {
     // ohne Speicher gibt es eben keinen Verlauf
   }
