@@ -13,6 +13,8 @@ export interface Store {
 const KEY = 'laenderquiz:verlauf';
 // Eigener Verlauf für den Modus „Hauptstädte“: wer den Umriss kennt, kennt nicht die Hauptstadt
 export const CAPITAL_KEY = 'laenderquiz:verlauf-hauptstaedte';
+// Eigener Verlauf für „Region“ und „Nachbarländer“
+export const MAP_KEY = 'laenderquiz:verlauf-landkarte';
 export const HISTORY_MAX = 200;
 // so oft hintereinander richtig, dann gilt ein Fehler als gelernt
 export const LEARNED_AFTER = 2;

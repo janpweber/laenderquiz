@@ -734,3 +734,59 @@ button {
 
 /* Lernspiele: Karten direkt untereinander statt am unteren Rand */
 .settings.lernspiele .card { margin-top: 0; }
+
+/* Lernspiele „Region“ und „Nachbarländer“ */
+.region-map {
+  display: block;
+  width: 100%;
+  height: 40dvh;
+  border-radius: 14px;
+  background: var(--white);
+  touch-action: none;
+  cursor: grab;
+}
+.region-map path { vector-effect: non-scaling-stroke; stroke: var(--white); stroke-width: 0.8px; stroke-linejoin: round; transition: fill 0.2s ease-out; }
+.region-map .out { fill: #ececec; }
+.region-map .open { fill: #bdbdbd; }
+.region-map .done { fill: #f3a3a3; }
+.region-map .missed { fill: #8f8f8f; }
+.region-map .target { fill: var(--red); }
+.region-map .wrong { fill: #3a3a3a; }
+.region-map .center { fill: var(--black); }
+.region-map .ring { vector-effect: non-scaling-stroke; fill: transparent; stroke: #8f8f8f; stroke-width: 2px; }
+.region-map .ring.target { stroke: var(--red); stroke-width: 3px; }
+.region-map .ring.done { stroke: #f3a3a3; }
+.region-map .ring.wrong, .region-map .ring.center { stroke: #3a3a3a; stroke-width: 3px; }
+.region-map text {
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--black);
+  stroke: var(--white);
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.region-map text.big { font-weight: 900; }
+.landkarte .feedback small { display: block; font-size: 0.85rem; font-weight: 600; color: var(--black); }
+.landkarte .feedback .tap-hint { color: var(--grey-dark); }
+.landkarte .country-title { font-size: 1.15rem; }
+.landkarte .ask { margin: 0; font-size: 1.3rem; line-height: 1.15; text-align: center; }
+.landkarte .ask b { font-weight: 900; text-transform: uppercase; }
+.landkarte.tap .stage { flex: 1; min-height: 260px; position: relative; }
+.landkarte.tap .region-map { position: absolute; inset: 0; height: 100%; cursor: pointer; }
+.landkarte.tap .feedback { min-height: 2.6em; }
+.landkarte.result .region-map { height: 30dvh; }
+@media (max-height: 700px) { .landkarte.pick .region-map { height: 32dvh; } }
+.country-select {
+  min-height: 48px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--black);
+  background: var(--white);
+  border: 2px solid var(--black);
+  border-radius: 10px;
+}

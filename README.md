@@ -58,6 +58,16 @@ Der Modus „Hauptstädte“ (eigene Karte auf dem Start) zeigt Umriss, Flagge u
 
 Daten: `src/capitals.generated.json`, erzeugt mit `npm run build:capitals -- <Pfad zu ne_10m_populated_places.geojson>` aus [Natural Earth Populated Places](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) (Public Domain). Sonderfälle (mehrere Hauptstädte, Erklärtexte, deutsche Namen, Originalnamen) stehen oben in `scripts/build-capitals.mjs`.
 
+## Region und Nachbarländer
+
+Zwei Lernspiele auf der Landkarte (unter „Lernspiele“). Kein Zeitlimit, keine Bestenliste; eigener Verlauf fürs Üben (`laenderquiz:verlauf-landkarte`).
+
+- **Region:** Kontinent oder Teilregion wählen, dann alle Länder benennen. Zwei Spielarten: „Name wählen“ (die Karte zeigt kurz die Region und fährt zum Land, vier Namen zur Wahl) und „Land antippen“ (der erste Tipp zählt; bei kleinen Ländern hilft ein Ring).
+- **Nachbarländer:** Ein Land in der Mitte (Zufall oder selbst gewählt), die Nachbarn kommen ab 12 Uhr im Uhrzeigersinn.
+- Falsch beantwortete Länder kommen am Ende nochmal, gewertet wird nur der erste Versuch. Winzige Staaten nur in „Schwer“.
+
+Code: `src/landkarte.ts` (Regeln), `src/region-map.ts` (Karte), `src/landkarte-ui.ts` (Bildschirme). Nachbarn und ihre Reihenfolge stehen in `src/neighbours.generated.json`, erzeugt mit `npm run build:neighbours` aus [world-countries](https://github.com/mledoze/countries) (ODbL 1.0). Es zählen nur Landgrenzen im Kerngebiet. Kosovo, Palästina und Westsahara sind keine Quizländer und bleiben grau.
+
 ## Challenges
 
 Über „Challenge erstellen“ legt man Bedingungen fest (Region, Anzahl, Tempo, gleiche Länder, Versuche) und teilt einen Link `…/laenderquiz/?c=<id>`. Gespeichert wird in den Supabase-Tabellen `challenges` und `challenge_ergebnisse`. Dafür muss `supabase/schema.sql` einmal (erneut) im SQL Editor ausgeführt werden; das Skript ist idempotent und lässt die Bestenliste unverändert. Löschen geht im Table Editor, beim Löschen einer Challenge verschwinden ihre Ergebnisse mit.

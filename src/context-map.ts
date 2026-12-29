@@ -31,7 +31,7 @@ export function preloadWorld(): void {
     world = undefined; // beim nächsten Mal neu versuchen
   });
 }
-function loadWorld(): Promise<Feature[]> {
+export function loadWorld(): Promise<Feature[]> {
   world ??= import('world-atlas/countries-50m.json').then((m) => {
     // Krim zur Ukraine, wie im Umriss (siehe crimea.js)
     const topology = ukrainianCrimea((m.default ?? m) as any);
@@ -129,7 +129,7 @@ export function interpolateViewBox(from: ViewBox, to: ViewBox, t: number): ViewB
   return [cx - w / 2, cy - h / 2, w, h];
 }
 
-const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 // Vom Umriss-Ausschnitt auf die ganze Karte herauszoomen
 export function zoomOut(svg: SVGSVGElement, ms = 500, delay = 0): void {
@@ -153,8 +153,9 @@ export function zoomOut(svg: SVGSVGElement, ms = 500, delay = 0): void {
 // Ausschnitt setzen; Ringe um winzige Länder nur zeigen, wenn man weit genug herausgezoomt ist
 // (ab dann wäre das Land ohne Ring kaum zu finden, beim Hineinzoomen verschwinden sie wieder)
 export const MARKER_MIN_WIDTH = 400;
-function setView(svg: SVGSVGElement, v: ViewBox): void {
+export function setView(svg: SVGSVGElement, v: ViewBox): void {
   svg.setAttribute('viewBox', v.join(' '));
+  svg.dispatchEvent(new Event('viewchange'));
   const show = v[2] >= MARKER_MIN_WIDTH;
   svg.querySelectorAll('.marker').forEach((m) => m.classList.toggle('away', !show));
 }
@@ -184,9 +185,17 @@ function contentAspect(svg: SVGSVGElement): number {
 
 // Mit den Fingern zoomen (zwei Finger) und verschieben (ein Finger), am Laptop mit Mausrad und Ziehen.
 // Doppeltipp zoomt hinein. Es wird nur der Ausschnitt (viewBox) verändert.
-export function enableGestures(svg: SVGSVGElement): void {
+// Mit onTap zählt ein kurzer Tipp als Auswahl, der Doppeltipp entfällt dann.
+export interface GestureOptions {
+  minWidth?: number;
+  onTap?: (clientX: number, clientY: number) => void;
+}
+const TAP_MOVE = 10;
+export function enableGestures(svg: SVGSVGElement, { minWidth, onTap }: GestureOptions = {}): void {
   // Am nächsten heran: so wie der Umriss am Anfang zu sehen war
-  const MIN_W = startView(svg)?.[2] ?? W / 4;
+  const MIN_W = minWidth ?? startView(svg)?.[2] ?? W / 4;
+  // Möglicher Tipp: nur ein Finger und kaum bewegt
+  let tap: { x: number; y: number } | undefined;
   const MAX_W = W * 4;
   const pointers = new Map<number, { x: number; y: number }>();
   let lastTap = 0;
@@ -210,7 +219,8 @@ export function enableGestures(svg: SVGSVGElement): void {
     svg.dataset.touched = '1';
     svg.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (e.pointerType === 'touch' && pointers.size === 1) {
+    tap = pointers.size === 1 ? { x: e.clientX, y: e.clientY } : undefined;
+    if (!onTap && e.pointerType === 'touch' && pointers.size === 1) {
       const now = performance.now();
       if (now - lastTap < 300) {
         const [mx, my] = toMap(e.clientX, e.clientY);
@@ -223,6 +233,9 @@ export function enableGestures(svg: SVGSVGElement): void {
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
     const next = { x: e.clientX, y: e.clientY };
+    if (tap && Math.hypot(next.x - tap.x, next.y - tap.y) > TAP_MOVE) tap = undefined;
+    // Bei einem Tipp soll die Karte nicht zittern
+    if (onTap && tap) return;
     if (pointers.size === 1) {
       const [ax, ay] = toMap(prev.x, prev.y);
       const [bx, by] = toMap(next.x, next.y);
@@ -243,8 +256,15 @@ export function enableGestures(svg: SVGSVGElement): void {
     pointers.set(e.pointerId, next);
   });
   const end = (e: PointerEvent) => pointers.delete(e.pointerId);
-  svg.addEventListener('pointerup', end);
-  svg.addEventListener('pointercancel', end);
+  svg.addEventListener('pointerup', (e) => {
+    end(e);
+    if (tap && onTap) onTap(e.clientX, e.clientY);
+    tap = undefined;
+  });
+  svg.addEventListener('pointercancel', (e) => {
+    end(e);
+    tap = undefined;
+  });
   svg.addEventListener(
     'wheel',
     (e) => {

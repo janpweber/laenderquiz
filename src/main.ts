@@ -64,6 +64,7 @@ import {
   type City,
 } from './capitals';
 import { CAPITAL_SETTINGS_KEY, TEMPOS, loadSettings, normalize, saveSettings, summary, type Settings } from './settings';
+import { initLandkarte, mapPracticeCards, openMapMistakes, showNeighbourSettings, showRegionSettings } from './landkarte-ui';
 import { canInstall, install, onInstallChange } from './install';
 import {
   claimChallenge,
@@ -278,7 +279,7 @@ function showStart() {
       map(),
       card('Rangliste', 'trophy', showRanked, 'primary highlight', 'Welt oder Kontinent · mit Bestenliste'),
       card('Freies Spiel', 'play', () => showSettings(), 'secondary', summary(freeSettings, pool(freeSettings).length)),
-      card('Lernspiele', 'book', showLernspiele, 'secondary', 'Hauptstädte der Welt'),
+      card('Lernspiele', 'book', showLernspiele, 'secondary', 'Hauptstädte, Regionen, Nachbarländer'),
       card('Üben', 'again', showPractice, 'secondary', practiceSummary()),
       card('Freunde herausfordern', 'flag', () => showChallengeCreate(), 'secondary', 'Challenge per Link'),
       ...(mine.length
@@ -300,6 +301,7 @@ let news: Neuigkeit[] = [];
 let newsLoaded = false;
 
 // Sammelseite für alle Lernspiele, damit der Start kurz bleibt
+initLandkarte({ back: showLernspiele, start: showStart });
 function showLernspiele() {
   app.replaceChildren(
     el('section', { className: 'screen settings lernspiele' }, [
@@ -307,6 +309,8 @@ function showLernspiele() {
       el('h1', {}, ['Was willst du lernen?']),
       el('h2', {}, ['Welt']),
       card('Hauptstädte', 'pin', () => showSettings(true), 'secondary', 'Lage und Name wählen'),
+      card('Region', 'map', showRegionSettings, 'secondary', 'Länder auf der Karte benennen'),
+      card('Nachbarländer', 'around', showNeighbourSettings, 'secondary', 'Alle Nachbarn eines Landes erkennen'),
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
@@ -965,7 +969,7 @@ const byCode = new Map(allCountries.map((c) => [c.code, c as Country]));
 const toCountries = (codes: string[]) => codes.map((c) => byCode.get(c)).filter((c): c is Country => !!c);
 
 function practiceSummary(): string {
-  const open = mistakes(loadHistory(browserStore())).length + mistakes(loadHistory(browserStore(), CAPITAL_KEY)).length;
+  const open = mistakes(loadHistory(browserStore())).length + mistakes(loadHistory(browserStore(), CAPITAL_KEY)).length + openMapMistakes();
   return open ? `${open} Fehler zum Wiederholen` : 'Fehler und zuletzt gespielte Länder';
 }
 
@@ -1021,6 +1025,7 @@ function showPractice() {
       ]),
       ...cards,
       ...(capitalCards.length ? [el('h2', { className: 'practice-heading' }, ['Hauptstädte']), ...capitalCards] : []),
+      ...mapPracticeCards(),
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
