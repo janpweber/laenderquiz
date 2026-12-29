@@ -1138,15 +1138,17 @@ function placeLabels(items: { city: City; bold: boolean }[], dots: City[]): SVGT
   const taken: Box[] = dots.map((d) => [d.x - R, d.y - R, d.x + R, d.y + R]);
   return items.map(({ city: c, bold }) => {
     const w = c.name.length * (bold ? 36 : 33);
+    // Über und unter dem Punkt darf der Name seitlich ins Bild rücken
+    const cx = w < 1000 ? Math.max(w / 2, Math.min(1000 - w / 2, c.x)) : 500;
     const options: { x: number; y: number; anchor: string; box: Box }[] = [
       { x: c.x + 80, y: c.y + 22, anchor: 'start', box: [c.x + 76, c.y - 32, c.x + 80 + w, c.y + 40] },
       { x: c.x - 80, y: c.y + 22, anchor: 'end', box: [c.x - 80 - w, c.y - 32, c.x - 76, c.y + 40] },
-      { x: c.x, y: c.y - 84, anchor: 'middle', box: [c.x - w / 2, c.y - 136, c.x + w / 2, c.y - 66] },
-      { x: c.x, y: c.y + 126, anchor: 'middle', box: [c.x - w / 2, c.y + 74, c.x + w / 2, c.y + 144] },
+      { x: cx, y: c.y - 84, anchor: 'middle', box: [cx - w / 2, c.y - 136, cx + w / 2, c.y - 66] },
+      { x: cx, y: c.y + 126, anchor: 'middle', box: [cx - w / 2, c.y + 74, cx + w / 2, c.y + 144] },
     ];
     const cost = (o: (typeof options)[number]) =>
       taken.reduce((sum, t) => sum + overlap(o.box, t), 0) +
-      (Math.max(0, -o.box[0]) + Math.max(0, o.box[2] - 1000) + Math.max(0, -o.box[1]) + Math.max(0, o.box[3] - 1000)) * 80;
+      (Math.max(0, -o.box[0]) + Math.max(0, o.box[2] - 1000) + Math.max(0, -o.box[1]) + Math.max(0, o.box[3] - 1000)) * 200;
     const best = options.reduce((a, b) => (cost(b) < cost(a) ? b : a));
     // etwas Luft um jeden Namen, damit Nachbarn sich nicht berühren
     const [x0, y0, x1, y1] = best.box;
