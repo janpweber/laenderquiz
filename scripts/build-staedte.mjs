@@ -136,7 +136,6 @@ const german = {
   'Marburg an der Lahn': 'Marburg',
   Meissen: 'Meißen',
   'Neu Isenburg': 'Neu-Isenburg',
-  Dessau: 'Dessau-Roßlau',
   'Eisleben Lutherstadt': 'Eisleben',
 };
 // Ortsteile, die GeoNames als Stadt führt
