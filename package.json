@@ -11,7 +11,8 @@
     "test:e2e": "playwright test",
     "build:og": "node scripts/build-og.mjs",
     "build:capitals": "node scripts/build-capitals.mjs",
-    "build:neighbours": "node scripts/build-neighbours.mjs"
+    "build:neighbours": "node scripts/build-neighbours.mjs",
+    "build:staedte": "node scripts/build-staedte.mjs"
   },
   "repository": {
     "type": "git",

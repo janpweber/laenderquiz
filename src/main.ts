@@ -50,6 +50,7 @@ import {
   playedChallengeIds,
   rememberChallenge,
 } from './challenge';
+import { LAND_KEY, connectStaedte, showStaedte, stadtFehlerZahl, stadtUebungen, type LandSpiel } from './staedte-ui';
 import { CAPITAL_KEY, loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
 import {
   answerCapital,
@@ -106,6 +107,9 @@ function map(): HTMLDivElement {
   wrap.innerHTML = germanySvg;
   return wrap;
 }
+
+// Dasselbe Bild auf Ergebnisseiten, in der Größe der Regionsbilder
+const germanyArt = () => withClass(map(), 'region-art');
 
 // Bild der Region (Welt oder Kontinent) aus Dreiecken. Auf „Geschafft“ fliegen die Dreiecke
 // wie Konfetti und setzen sich zur Karte zusammen; als Logo (still) ohne Animation.
@@ -279,7 +283,7 @@ function showStart() {
       map(),
       card('Rangliste', 'trophy', showRanked, 'primary highlight', 'Welt oder Kontinent · mit Bestenliste'),
       card('Freies Spiel', 'play', () => showSettings(), 'secondary', summary(freeSettings, pool(freeSettings).length)),
-      card('Lernspiele', 'book', showLernspiele, 'secondary', 'Hauptstädte, Regionen, Nachbarländer'),
+      card('Lernspiele', 'book', showLernspiele, 'secondary', 'Hauptstädte, Länder und Städte'),
       card('Üben', 'again', showPractice, 'secondary', practiceSummary()),
       card('Freunde herausfordern', 'flag', () => showChallengeCreate(), 'secondary', 'Challenge per Link'),
       ...(mine.length
@@ -311,6 +315,8 @@ function showLernspiele() {
       card('Hauptstädte', 'pin', () => showSettings(true), 'secondary', 'Lage und Name wählen'),
       card('Region', 'map', showRegionSettings, 'secondary', 'Länder auf der Karte benennen'),
       card('Nachbarländer', 'around', showNeighbourSettings, 'secondary', 'Alle Nachbarn eines Landes erkennen'),
+      el('h2', {}, ['Deutschland']),
+      card('Große Städte', 'pin', () => void showStaedte(), 'secondary', 'Lernen, spielen, üben'),
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
@@ -969,7 +975,7 @@ const byCode = new Map(allCountries.map((c) => [c.code, c as Country]));
 const toCountries = (codes: string[]) => codes.map((c) => byCode.get(c)).filter((c): c is Country => !!c);
 
 function practiceSummary(): string {
-  const open = mistakes(loadHistory(browserStore())).length + mistakes(loadHistory(browserStore(), CAPITAL_KEY)).length + openMapMistakes();
+  const open = mistakes(loadHistory(browserStore())).length + mistakes(loadHistory(browserStore(), CAPITAL_KEY)).length + openMapMistakes() + stadtFehlerZahl();
   return open ? `${open} Fehler zum Wiederholen` : 'Fehler und zuletzt gespielte Länder';
 }
 
@@ -1015,6 +1021,8 @@ function showPractice() {
         capitalOption('Letzte 20 Hauptstädte', capitalLast20, 'secondary', 'Noch nichts gespielt'),
       ]
     : [];
+  // Große Städte und Landeshauptstädte, ebenfalls mit eigenem Verlauf
+  const stadtKarten = stadtUebungen();
   [...cards, ...capitalCards].forEach((c) => c.classList.contains('disabled') && (c.disabled = true));
   app.replaceChildren(
     el('section', { className: 'screen practice' }, [
@@ -1026,6 +1034,7 @@ function showPractice() {
       ...cards,
       ...(capitalCards.length ? [el('h2', { className: 'practice-heading' }, ['Hauptstädte']), ...capitalCards] : []),
       ...mapPracticeCards(),
+      ...stadtKarten,
       el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
     ]),
   );
@@ -1074,7 +1083,18 @@ function loadCapitals(): Promise<void> {
   return capitalsLoading;
 }
 // Laufende Hauptstadt-Runde: mit welchen Einstellungen, beim Üben welche Länder
-let activeCapital: { settings: Settings; practice?: { label: string; countries: Country[] } } = { settings: capitalSettings };
+// oder, mit `land`, für die Landeshauptstädte aus dem Lernspiel „Große Städte“
+let activeCapital: { settings: Settings; practice?: { label: string; countries: Country[] }; land?: LandSpiel } = { settings: capitalSettings };
+connectStaedte({
+  app,
+  showStart,
+  showLernspiele,
+  alertBox,
+  playLand(round, land, practice) {
+    activeCapital = { settings: capitalSettings, practice, land };
+    showCapitalQuestion(round);
+  },
+});
 const capitalRecordKey = (s: Settings) => `hauptstadt|${recordKey(s)}`;
 
 async function startCapitalRound(s: Settings) {
@@ -1192,7 +1212,8 @@ function drawCapitalMarkers(
 function showCapitalQuestion(round: CapitalRound) {
   if (capitalFinished(round)) return showCapitalResult(round);
   const q = round.questions[round.index];
-  const practice = activeCapital.practice;
+  const { practice, land } = activeCapital;
+  const learn = land?.learn;
   const placeAsked = q.points.length > 0;
   let selectedPoint: number | null = null;
   let selectedName: number | null = null;
@@ -1233,7 +1254,8 @@ function showCapitalQuestion(round: CapitalRound) {
   function evaluate() {
     const result = answerCapital(round, { point: selectedPoint, name: selectedName! }, clock.elapsed());
     latest = result.round;
-    recordAnswer(browserStore(), q.country.code, fullyCorrect(result), CAPITAL_KEY);
+    // Beim Lernen zählt der eigene Lernstand, nicht der Verlauf
+    if (!learn) recordAnswer(browserStore(), q.country.code, fullyCorrect(result), land ? LAND_KEY : CAPITAL_KEY);
     drawCapitalMarkers(layer, q, { selected: selectedPoint, reveal: true });
     prompt.hidden = true;
     buttons.forEach((button, i) => {
@@ -1264,27 +1286,29 @@ function showCapitalQuestion(round: CapitalRound) {
       info.hidden = false;
     }
     const done = capitalFinished(result.round);
-    next.querySelector('.label')!.textContent = done ? 'Zum Ergebnis' : 'Weiter';
-    next.onclick = () => showCapitalQuestion(result.round);
+    next.querySelector('.label')!.textContent = done && !learn ? 'Zum Ergebnis' : 'Weiter';
+    next.onclick = () => (learn ? learn.next(fullyCorrect(result)) : showCapitalQuestion(result.round));
     next.hidden = false;
     if (done) abort.hidden = true;
     next.focus();
   }
 
-  const abort = el('button', { className: 'text-button abort', onclick: showStart }, ['Quiz abbrechen']);
+  const abort = learn
+    ? el('button', { className: 'text-button abort', onclick: learn.leave }, ['Lernen beenden'])
+    : el('button', { className: 'text-button abort', onclick: showStart }, ['Quiz abbrechen']);
   abort.hidden = !!round.endless;
   redraw();
 
   app.replaceChildren(
     el('section', { className: 'screen game capitals' }, [
       ...(practice ? [el('p', { className: 'badge' }, [`Üben · ${practice.label}`])] : []),
-      el('header', { className: 'status' }, [
+      el('header', { className: 'status' }, learn ? learn.status.map((text) => el('span', {}, [text])) : [
         el('span', {}, [round.endless ? `Frage ${round.index + 1}` : `Frage ${round.index + 1} von ${round.questions.length}`]),
         el('span', {}, [`${round.score} ${round.score === 1 ? 'Punkt' : 'Punkte'}`]),
       ]),
       el('div', { className: 'country-title' }, [
         ...(url ? [el('img', { src: url, alt: `Flagge von ${q.country.name}` })] : []),
-        el('span', {}, [q.country.name]),
+        el('span', {}, [...(land ? [el('small', {}, ['Landeshauptstadt von'])] : []), q.country.name]),
       ]),
       stage,
       prompt,
@@ -1312,16 +1336,20 @@ function capitalRecordText(entry: RecordEntry): string {
 const capitalMistakes = () => toCountries(mistakes(loadHistory(browserStore(), CAPITAL_KEY)));
 
 function showCapitalResult(round: CapitalRound) {
-  const { settings: s, practice } = activeCapital;
+  const { settings: s, practice, land } = activeCapital;
   const asked = round.questions.length;
-  const open = capitalMistakes();
+  const open = land ? land.mistakes() : capitalMistakes();
+  const unit = (n: number) => `${n} ${n === 1 ? 'Land' : 'Länder'}`;
+  const play = (label: string, list: Country[]) => (land ? land.practice(label, list) : void startCapitalPractice(label, list));
+  const mode = land ? 'Landeshauptstädte' : 'Hauptstädte';
+  const setting = land ? land.summary : summary(s, pool(s).length);
   let record: HTMLElement | undefined;
   if (!practice) {
-    const update = submitResult(browserStore(), capitalRecordKey(s), { score: round.score, total: round.possible, ms: round.totalMs });
+    const update = submitResult(browserStore(), land ? land.recordKey : capitalRecordKey(s), { score: round.score, total: round.possible, ms: round.totalMs });
     record = update.isNew
       ? el('p', { className: 'record new' }, [
           el('span', {}, [update.previous ? 'Neuer Rekord!' : 'Dein erster Rekord']),
-          update.previous ? `Bisher: ${capitalRecordText(update.previous)}` : summary(s, pool(s).length),
+          update.previous ? `Bisher: ${capitalRecordText(update.previous)}` : setting,
         ])
       : el('p', { className: 'record' }, [el('span', {}, ['Dein Rekord']), capitalRecordText(update.best)]);
   }
@@ -1332,22 +1360,22 @@ function showCapitalResult(round: CapitalRound) {
   const countries = round.questions.slice(0, round.answers.length).map((q) => q.country);
   app.replaceChildren(
     el('section', { className: 'screen result' }, [
-      withClass(regionArt(practice ? 'Welt' : s.continent), 'small'),
-      el('p', { className: 'kicker' }, [practice ? `Hauptstädte üben · ${practice.label}` : 'Hauptstädte']),
+      withClass(land ? germanyArt() : regionArt(practice ? 'Welt' : s.continent), 'small'),
+      el('p', { className: 'kicker' }, [practice ? `${mode} üben · ${practice.label}` : mode]),
       el('h1', {}, ['Geschafft!']),
       el('p', { className: 'score' }, [`${round.score} von ${round.possible}`]),
       el('p', { className: 'lead' }, [round.score === round.possible ? 'Perfekt, alles richtig!' : 'Punkte']),
       el('p', { className: 'time' }, [parts.join(' · ')]),
       ...(record ? [record] : []),
       practice
-        ? card('Nochmal dieselben Länder', 'again', () => startCapitalPractice(practice.label, practice.countries), 'primary')
-        : card('Neue Runde', 'again', () => startCapitalRound(s), 'primary', summary(s, pool(s).length)),
+        ? card('Nochmal dieselben Länder', 'again', () => play(practice.label, practice.countries), 'primary')
+        : card('Neue Runde', 'again', () => (land ? land.again() : void startCapitalRound(s)), 'primary', setting),
       ...(open.length
-        ? [card('Meine Hauptstadt-Fehler üben', 'again', () => startCapitalPractice('Meine Fehler', open), 'secondary', `${open.length} ${open.length === 1 ? 'Land' : 'Länder'}`)]
+        ? [card(land ? 'Meine Fehler üben' : 'Meine Hauptstadt-Fehler üben', 'again', () => play('Meine Fehler', open), 'secondary', unit(open.length))]
         : []),
       ...(practice
         ? []
-        : [card('Diese Länder üben', 'again', () => startCapitalPractice('Diese Länder', countries), 'secondary', 'Gleiche Länder, neue Reihenfolge, zählt nicht')]),
+        : [card('Diese Länder üben', 'again', () => play('Diese Länder', countries), 'secondary', 'Gleiche Länder, neue Reihenfolge, zählt nicht')]),
       card('Zum Start', 'arrow', showStart, 'secondary'),
     ]),
   );
