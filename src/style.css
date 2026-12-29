@@ -731,3 +731,25 @@ button {
 .capitals .outline { max-height: 40dvh; aspect-ratio: 1.2; }
 @media (max-height: 700px) { .capitals .outline { max-height: 34dvh; } }
 .load-error { margin: 0; padding: 8px 10px; background: var(--black); color: var(--white); border-radius: 8px; font-size: 0.85rem; font-weight: 700; }
+
+/* Lernspiele: Karten direkt untereinander statt am unteren Rand */
+.settings.lernspiele .card { margin-top: 0; }
+
+/* Große Städte: Deutschlandkarte mit Bundesländern */
+.country-title small { display: block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; color: var(--red); }
+.staedte .outline.deutschland { aspect-ratio: auto; height: 32dvh; max-height: none; }
+.staedte .outline.deutschland.big { height: 54dvh; }
+@media (max-height: 700px) {
+  .staedte .outline.deutschland { height: 28dvh; }
+  .staedte .outline.deutschland.big { height: 48dvh; }
+}
+.deutschland .state { stroke: var(--white); stroke-width: 1px; }
+.staedte .deutschland .pt circle { stroke-width: 6px; }
+.staedte .deutschland .pt.other circle { stroke-width: 4px; }
+.staedte .deutschland .pt text { font-size: 52px; }
+.staedte .deutschland .markers .pt path { stroke-width: 9px; }
+.staedte .deutschland .pt.gesucht circle { fill: var(--black); stroke: var(--white); stroke-width: 8px; }
+.staedte .deutschland .pt.gesucht .puls { fill: var(--white); stroke: none; opacity: 0.4; transform-box: fill-box; transform-origin: center; animation: puls 1.6s ease-in-out infinite; }
+.staedte .deutschland .city-label { stroke-width: 10px; }
+@keyframes puls { 0%, 100% { transform: scale(0.7); } 50% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .staedte .pt.gesucht .puls { animation: none; } }

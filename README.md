@@ -54,9 +54,20 @@ Ziel und Umsetzungsschritte stehen in [docs/prd](docs/prd/laenderquiz.md).
 
 ## Hauptstädte
 
-Der Modus „Hauptstädte“ (eigene Karte auf dem Start) zeigt Umriss, Flagge und Namen eines Landes. Man tippt auf der Karte einen von vier Punkten (1 bis 4) und wählt darunter einen von vier Namen (A bis D); je ein Punkt für Lage und Name. Die falschen Punkte sind die größten Städte des Landes (mit Mindestabstand, sonst freie Stellen im Umriss), die falschen Namen bis zu zwei große Städte des Landes und Hauptstädte aus der Nachbarschaft. Winzige Staaten (nur „Schwer“) und Länder, deren Hauptstadt außerhalb des gezeigten Umrisses liegt, haben nur die Namensfrage. Bei mehreren Hauptstädten (z. B. Bolivien) steht pro Frage eine zur Wahl, jede zählt als richtig, und die Auflösung erklärt beide. Kein Zeitlimit, keine Bestenliste; Üben hat einen eigenen Verlauf (`laenderquiz:verlauf-hauptstaedte`).
+Der Modus „Hauptstädte“ (Start → Lernspiele) zeigt Umriss, Flagge und Namen eines Landes. Man tippt auf der Karte einen von vier Punkten (1 bis 4) und wählt darunter einen von vier Namen (A bis D); je ein Punkt für Lage und Name. Die falschen Punkte sind die größten Städte des Landes (mit Mindestabstand, sonst freie Stellen im Umriss), die falschen Namen bis zu zwei große Städte des Landes und Hauptstädte aus der Nachbarschaft. Winzige Staaten (nur „Schwer“) und Länder, deren Hauptstadt außerhalb des gezeigten Umrisses liegt, haben nur die Namensfrage. Bei mehreren Hauptstädten (z. B. Bolivien) steht pro Frage eine zur Wahl, jede zählt als richtig, und die Auflösung erklärt beide. Kein Zeitlimit, keine Bestenliste; Üben hat einen eigenen Verlauf (`laenderquiz:verlauf-hauptstaedte`).
 
 Daten: `src/capitals.generated.json`, erzeugt mit `npm run build:capitals -- <Pfad zu ne_10m_populated_places.geojson>` aus [Natural Earth Populated Places](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) (Public Domain). Sonderfälle (mehrere Hauptstädte, Erklärtexte, deutsche Namen, Originalnamen) stehen oben in `scripts/build-capitals.mjs`.
+
+## Große Städte in Deutschland
+
+Lernspiel unter Start → Lernspiele, Logik in `src/staedte.ts`, Oberfläche in `src/staedte-ui.ts`. Stufen: 20 größte, 40 größte, alle Städte ab 100.000 Einwohnern und Landeshauptstädte.
+
+- **Freies Spiel:** Im Wechsel eine markierte Stadt benennen (vier Namen) und eine genannte Stadt finden (vier Punkte), je ein Punkt. Falsche Antworten kommen teils aus der Umgebung, aber nie so nah, dass man sie auf der Karte nicht unterscheiden kann.
+- **Landeshauptstädte:** Lage und Name wie bei den Hauptstädten der Welt, für die 13 Flächenländer.
+- **Lernen:** Fünferpäckchen, erst ansehen, dann abfragen. Falsches kommt am Ende nochmal. Der Lernstand liegt in `laenderquiz:lernen-staedte` und zählt nicht für Rekord und Fehlerliste.
+- **Üben:** eigene Verläufe `laenderquiz:verlauf-staedte` und `laenderquiz:verlauf-landeshauptstaedte`.
+
+Daten: `src/staedte.generated.json`, erzeugt mit `npm run build:staedte -- <ne_10m_admin_1_states_provinces.geojson> <Ordner des npm-Pakets all-the-cities>`. Grenzen aus [Natural Earth](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) (Public Domain), Lage der Städte aus [GeoNames](https://www.geonames.org/) (CC BY 4.0). Einwohner: Fortschreibung des Statistischen Bundesamts zum 31.12.2025, übernommen von [localpedia.de](https://localpedia.de/statistik/deutsche-grossstaedte); Schwerin zum 31.12.2024. Die Zahlen stehen oben in `scripts/build-staedte.mjs`.
 
 ## Challenges
 
