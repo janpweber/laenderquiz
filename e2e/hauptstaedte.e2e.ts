@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Hauptstadt-Runde spielen, Ergebnis sehen und Fehler üben', async ({ page }) => {
+  await page.locator('.card', { hasText: 'Lernspiele' }).click();
   await page.locator('.card', { hasText: 'Hauptstädte' }).click();
   await expect(page.locator('.kicker')).toHaveText(/Hauptstädte/i);
   // Ohne Tempo-Auswahl

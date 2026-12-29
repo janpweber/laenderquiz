@@ -14,6 +14,7 @@ import {
   type Round,
 } from './game';
 import germanySvg from './germany.svg?raw';
+import { SVG_NS, card, chips, el, icon, svgEl, withClass } from './ui';
 import { contextMap, enableGestures, preloadWorld, sizeComparison, zoomOut } from './context-map';
 import { formatTime, startQuestionClock } from './timer';
 import { formatEntryDate } from './datum';
@@ -84,75 +85,6 @@ let freeSettings: Settings = normalize(loadSettings(), allCountries.length);
 freeSettings = normalize(freeSettings, pool(freeSettings).length);
 let capitalSettings: Settings = { ...normalize(loadSettings(CAPITAL_SETTINGS_KEY), allCountries.length), tempo: 0 };
 capitalSettings = { ...normalize(capitalSettings, pool(capitalSettings).length), tempo: 0 };
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  children: (Node | string)[] = [],
-): HTMLElementTagNameMap[K] {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-// Kleine Strich-Icons im Kreis, wie auf havaslifeberlin.de
-const ICONS = {
-  play: 'M10 8 L17 12 L10 16 Z',
-  arrow: 'M7 12 H17 M13 8 L17 12 L13 16',
-  again: 'M17 9 A6 6 0 1 0 18 13 M17 5 V9 H13',
-  settings: 'M5 7 H19 M5 12 H19 M5 17 H19 M9 5 V9 M15 10 V14 M8 15 V19',
-  check: 'M6 12 L10 16 L18 8',
-  stop: 'M8 8 H16 V16 H8 Z',
-  trophy: 'M8 5 H16 V10 A4 4 0 0 1 8 10 Z M8 7 H5 V8 A3 3 0 0 0 8 11 M16 7 H19 V8 A3 3 0 0 1 16 11 M12 14 V17 M9 19 H15',
-  flag: 'M6 21 V4 M6 4 H17 L15 8 L17 12 H6',
-  list: 'M9 7 H18 M9 12 H18 M9 17 H18 M5.5 7 H6 M5.5 12 H6 M5.5 17 H6',
-  download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 20 H19',
-  bell: 'M6 16 V11 A6 6 0 0 1 18 11 V16 L19.5 17.5 H4.5 Z M10 19.5 A2 2 0 0 0 14 19.5',
-  pin: 'M12 21 C9 17 6 13.5 6 10 A6 6 0 0 1 18 10 C18 13.5 15 17 12 21 Z M12 7.5 A2.5 2.5 0 1 1 12 12.5 A2.5 2.5 0 1 1 12 7.5',
-};
-
-function icon(content: keyof typeof ICONS | string): HTMLSpanElement {
-  const wrap = el('span', { className: 'icon' });
-  if (content in ICONS) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', ICONS[content as keyof typeof ICONS]);
-    svg.append(path);
-    wrap.append(svg);
-  } else {
-    wrap.textContent = content;
-  }
-  return wrap;
-}
-
-function card(
-  label: string,
-  iconContent: string,
-  onclick: () => void,
-  className = '',
-  sublabel?: string,
-): HTMLButtonElement {
-  return el('button', { className: `card ${className}`.trim(), onclick }, [
-    icon(iconContent),
-    el('span', { className: 'label' }, [label, ...(sublabel ? [el('small', {}, [sublabel])] : [])]),
-    el('span', { className: 'chevron', ariaHidden: 'true' }, ['›']),
-  ]);
-}
-
-// Auswahl-Chips für die Einstellungen
-function chips<T>(options: { label: string; value: T }[], selected: (v: T) => boolean, onpick: (v: T) => void) {
-  return el(
-    'div',
-    { className: 'chips', role: 'group' },
-    options.map((o) =>
-      el('button', { className: selected(o.value) ? 'chip selected' : 'chip', onclick: () => onpick(o.value) }, [o.label]),
-    ),
-  );
-}
-
 // Kleiner gestrichelter Deutschland-Umriss als Symbol für den Größenvergleich
 const germanyPath = allCountries.find((c) => c.code === 'DEU')?.path ?? '';
 function germanyIcon(): SVGSVGElement {
@@ -183,11 +115,6 @@ function regionArt(region: string, still = false): HTMLDivElement {
   const load = REGION_ART[`./regions/${region}.svg`];
   if (load) load().then((svg) => (wrap.innerHTML = svg)).catch(() => wrap.remove());
   return wrap;
-}
-
-function withClass<T extends Element>(node: T, className: string): T {
-  if (className) node.classList.add(className);
-  return node;
 }
 
 function outline(country: Country): SVGSVGElement {
@@ -326,7 +253,7 @@ function showSettings(capitals = false) {
         'primary',
         summary(settings, available),
       ),
-      el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
+      el('button', { className: 'text-button', onclick: capitals ? showLernspiele : showStart }, ['Zurück']),
     ]),
   );
 }
@@ -351,7 +278,7 @@ function showStart() {
       map(),
       card('Rangliste', 'trophy', showRanked, 'primary highlight', 'Welt oder Kontinent · mit Bestenliste'),
       card('Freies Spiel', 'play', () => showSettings(), 'secondary', summary(freeSettings, pool(freeSettings).length)),
-      card('Hauptstädte', 'pin', () => showSettings(true), 'secondary', summary(capitalSettings, pool(capitalSettings).length)),
+      card('Lernspiele', 'book', showLernspiele, 'secondary', 'Hauptstädte der Welt'),
       card('Üben', 'again', showPractice, 'secondary', practiceSummary()),
       card('Freunde herausfordern', 'flag', () => showChallengeCreate(), 'secondary', 'Challenge per Link'),
       ...(mine.length
@@ -371,6 +298,19 @@ function showStart() {
 
 let news: Neuigkeit[] = [];
 let newsLoaded = false;
+
+// Sammelseite für alle Lernspiele, damit der Start kurz bleibt
+function showLernspiele() {
+  app.replaceChildren(
+    el('section', { className: 'screen settings lernspiele' }, [
+      el('p', { className: 'kicker' }, ['Lernspiele']),
+      el('h1', {}, ['Was willst du lernen?']),
+      el('h2', {}, ['Welt']),
+      card('Hauptstädte', 'pin', () => showSettings(true), 'secondary', 'Lage und Name wählen'),
+      el('button', { className: 'text-button', onclick: showStart }, ['Zurück']),
+    ]),
+  );
+}
 
 async function loadNews(): Promise<Neuigkeit[]> {
   try {
@@ -1162,13 +1102,6 @@ function alertBox(text: string) {
 }
 
 const inView = (c: City) => c.x >= 0 && c.x <= 1000 && c.y >= 0 && c.y <= 1000;
-
-function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 // Städtenamen neben den Punkten: je Name die Seite (rechts, links, oben, unten),
 // die am wenigsten mit Punkten, schon gesetzten Namen und dem Bildrand kollidiert
