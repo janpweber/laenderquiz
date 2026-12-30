@@ -58,14 +58,17 @@ body {
 }
 .start > *, .result > * { position: relative; z-index: 1; }
 
+/* Stand der App, dezent am Seitenende auf der roten Fläche (auch auf hohen Bildschirmen) */
+.stand { margin: auto 0 0; padding-top: 6px; font-size: 0.75rem; font-weight: 500; color: var(--white); }
+
 /* Angebot „App installieren“: schmaler schwarzer Balken über die volle Breite am Seitenende */
 .install-bar {
-  margin: auto -16px -40px;
+  margin: 0 -16px -40px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: var(--black);
 }
-/* Inhalt bleibt mittig, der Balken sitzt ganz unten */
-.start:has(> .install-bar) > :first-child { margin-top: auto; }
+/* Inhalt bleibt mittig, Stand und Balken sitzen ganz unten */
+.start > :first-child { margin-top: auto; }
 .install-link {
   display: inline-flex;
   align-items: center;

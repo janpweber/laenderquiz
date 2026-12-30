@@ -1,7 +1,18 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Zeitpunkt des Builds in deutscher Zeit, steht unten auf der Startseite („Stand 30.12.2026, 18:03“)
+const stand = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+}).format(new Date());
+
 export default defineConfig({
+  define: { __STAND__: JSON.stringify(stand) },
   // Relative Pfade, damit die App unter /laenderquiz/ auf GitHub Pages läuft
   base: './',
   build: {
