@@ -82,3 +82,47 @@ export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Recor
   if (text !== undefined) node.textContent = text;
   return node;
 }
+
+// Rückfrage vor dem Abbrechen: schwarzer Bildschirm, damit das Spiel verdeckt ist.
+// Der große Knopf führt zurück ins Spiel, damit ein zweiter Fehltipp nichts kaputt macht.
+export interface ConfirmLeave {
+  question: string;
+  detail?: string;
+  stay: string;
+  leave: string;
+  onLeave(): void;
+  // z. B. Zeit anhalten, solange die Rückfrage offen ist
+  onPause?(): void;
+  onResume?(): void;
+}
+
+export function confirmLeave(c: ConfirmLeave): HTMLDivElement {
+  c.onPause?.();
+  const stay = el('button', { className: 'card primary', onclick: () => {
+    overlay.remove();
+    c.onResume?.();
+  } }, [icon('play'), el('span', { className: 'label' }, [c.stay])]);
+  const overlay = el('div', { className: 'abort-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: c.question }, [
+    el('p', { className: 'abort-question' }, [c.question]),
+    ...(c.detail ? [el('p', { className: 'abort-detail' }, [c.detail])] : []),
+    stay,
+    el('button', { className: 'text-button', onclick: () => {
+      overlay.remove();
+      c.onLeave();
+    } }, [c.leave]),
+  ]);
+  document.querySelector('#app')!.append(overlay);
+  stay.focus();
+  return overlay;
+}
+
+// Knopf „Quiz abbrechen“ / „Lernen beenden“ mit Rückfrage
+export function leaveButton(kind: 'quiz' | 'lernen', onLeave: () => void, pause?: { onPause(): void; onResume(): void }) {
+  const texts = kind === 'quiz'
+    ? { label: 'Quiz abbrechen', question: 'Quiz wirklich abbrechen?', stay: 'Weiterspielen', leave: 'Abbrechen' }
+    : { label: 'Lernen beenden', question: 'Lernen wirklich beenden?', stay: 'Weiterlernen', leave: 'Beenden' };
+  return el('button', {
+    className: 'text-button abort',
+    onclick: () => confirmLeave({ ...texts, onLeave, ...pause }),
+  }, [texts.label]);
+}

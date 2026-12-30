@@ -7,7 +7,7 @@ import { createCapitalRound, createCapitalRoundFrom, type CapitalRound, type Cap
 import { loadHistory, mistakes, recentCountries, recordAnswer } from './practice';
 import { browserStore, submitResult, type RecordEntry } from './record';
 import { startQuestionClock } from './timer';
-import { card, chips, el, svgEl } from './ui';
+import { card, chips, el, leaveButton, svgEl } from './ui';
 import {
   STUFEN,
   STUFEN_NAME,
@@ -290,7 +290,7 @@ function zeichne(layer: SVGGElement, entries: Eintrag[], big: boolean) {
 interface FragenRahmen {
   status: [string, string];
   badge?: string;
-  abort: { label: string; onclick(): void };
+  abort: { kind: 'quiz' | 'lernen'; onclick(): void };
   // Antwort werten; liefert Text für den Knopf und was danach kommt
   onAnswer(option: number, ms: number): { correct: boolean; points?: boolean; label: string; next(): void };
 }
@@ -354,7 +354,7 @@ function showFrage(q: StadtFrage, rahmen: FragenRahmen) {
     });
   } else zeichne(layer, [{ stadt: q.stadt, marke: 'gesucht' }], false);
 
-  const abort = el('button', { className: 'text-button abort', onclick: rahmen.abort.onclick }, [rahmen.abort.label]);
+  const abort = leaveButton(rahmen.abort.kind, rahmen.abort.onclick, { onPause: clock.pause, onResume: clock.resume });
   ui.app.replaceChildren(
     el('section', { className: 'screen game capitals staedte' }, [
       ...(rahmen.badge ? [el('p', { className: 'badge' }, [rahmen.badge])] : []),
@@ -386,7 +386,7 @@ function showRunde(round: StadtRunde, ctx: RundenKontext) {
   showFrage(q, {
     status: [`Frage ${round.index + 1} von ${round.questions.length}`, punkte(round.score)],
     badge: ctx.practice && `Üben · ${ctx.practice.label}`,
-    abort: { label: 'Quiz abbrechen', onclick: ui.showStart },
+    abort: { kind: 'quiz', onclick: ui.showStart },
     onAnswer(option, ms) {
       const result = beantworte(round, option, ms);
       recordAnswer(browserStore(), q.stadt.name, result.correct, STADT_KEY);
@@ -478,7 +478,7 @@ function stadtInhalt(stadt: Stadt, index: number, pool: Stadt[]): Lerninhalt {
       showFrage(q, {
         status: rahmen.status,
         badge: 'Lernen',
-        abort: { label: 'Lernen beenden', onclick: rahmen.leave },
+        abort: { kind: 'lernen', onclick: rahmen.leave },
         onAnswer(option) {
           const correct = q.options[option] === stadt;
           return { correct, points: false, label: 'Weiter', next: () => rahmen.next(correct) };
@@ -556,7 +556,7 @@ function showVorstellen(s: StadtSettings, packIndex: number, i: number) {
       ...pack[i].zeigen(pack.slice(0, i)),
       card(last ? 'Jetzt abfragen' : 'Weiter', 'arrow', () => (last ? startAbfrage(s, packIndex) : showVorstellen(s, packIndex, i + 1)), 'primary next'),
       ...(i ? [el('button', { className: 'text-button', onclick: () => showVorstellen(s, packIndex, i - 1) }, ['Nochmal zurück'])] : []),
-      el('button', { className: 'text-button abort', onclick: () => showPaeckchen(s) }, ['Lernen beenden']),
+      leaveButton('lernen', () => showPaeckchen(s)),
     ]),
   );
   window.scrollTo(0, 0);
