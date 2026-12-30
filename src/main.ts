@@ -14,7 +14,7 @@ import {
   type Round,
 } from './game';
 import germanySvg from './germany.svg?raw';
-import { SVG_NS, card, chips, el, icon, svgEl, withClass } from './ui';
+import { SVG_NS, card, chips, confirmLeave, el, icon, leaveButton, svgEl, withClass } from './ui';
 import { contextMap, enableGestures, preloadWorld, sizeComparison, zoomOut } from './context-map';
 import { formatTime, startQuestionClock } from './timer';
 import { formatEntryDate } from './datum';
@@ -778,37 +778,36 @@ function showQuestion(round: Round) {
   let autoNext: ReturnType<typeof pausableTimeout> | undefined;
 
   // Abbrechen: außer im Endlosmodus (dort gibt es „Runde beenden“) und nach der letzten Antwort
-  const abort = el('button', { className: 'text-button abort', onclick: () => (challenge ? confirmAbort() : showStart()) }, [
-    'Quiz abbrechen',
-  ]);
-  abort.hidden = !!round.endless;
-
-  // Challenge: schwarzer Bildschirm mit Rückfrage, die Zeit steht solange still
-  function confirmAbort() {
-    clock.pause();
-    timeout?.pause();
-    autoNext?.pause();
-    countdown.classList.add('paused');
-    const resume = () => {
-      overlay.remove();
+  // Rückfrage auf schwarzem Bildschirm, die Zeit steht solange still
+  const pause = {
+    onPause() {
+      clock.pause();
+      timeout?.pause();
+      autoNext?.pause();
+      countdown.classList.add('paused');
+    },
+    onResume() {
       clock.resume();
       timeout?.resume();
       autoNext?.resume();
       countdown.classList.remove('paused');
-    };
-    const stay = el('button', { className: 'card primary', onclick: resume }, [
-      icon('play'),
-      el('span', { className: 'label' }, ['Weiterspielen']),
-    ]);
-    const overlay = el('div', { className: 'abort-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: 'Challenge beenden?' }, [
-      el('p', { className: 'abort-question' }, ['Challenge wirklich beenden?']),
-      el('p', { className: 'abort-detail' }, ['Dein Versuch ist dann verbraucht.']),
-      stay,
-      el('button', { className: 'text-button', onclick: () => showChallengeInvite(challenge!.challenge) }, ['Beenden']),
-    ]);
-    app.append(overlay);
-    stay.focus();
-  }
+    },
+  };
+  const abort = challenge
+    ? el('button', {
+        className: 'text-button abort',
+        onclick: () =>
+          confirmLeave({
+            question: 'Challenge wirklich beenden?',
+            detail: 'Dein Versuch ist dann verbraucht.',
+            stay: 'Weiterspielen',
+            leave: 'Beenden',
+            onLeave: () => showChallengeInvite(challenge.challenge),
+            ...pause,
+          }),
+      }, ['Quiz abbrechen'])
+    : leaveButton('quiz', showStart, pause);
+  abort.hidden = !!round.endless;
 
   function choose(code: string | null) {
     timeout?.clear();
@@ -1295,9 +1294,8 @@ function showCapitalQuestion(round: CapitalRound) {
     next.focus();
   }
 
-  const abort = learn
-    ? el('button', { className: 'text-button abort', onclick: learn.leave }, ['Lernen beenden'])
-    : el('button', { className: 'text-button abort', onclick: showStart }, ['Quiz abbrechen']);
+  const pause = { onPause: clock.pause, onResume: clock.resume };
+  const abort = learn ? leaveButton('lernen', learn.leave, pause) : leaveButton('quiz', showStart, pause);
   abort.hidden = !!round.endless;
   redraw();
 

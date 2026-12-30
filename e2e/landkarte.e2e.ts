@@ -88,3 +88,15 @@ test('Nachbarländer: ab 12 Uhr im Uhrzeigersinn', async ({ page }) => {
   }
   await expect(page.locator('.score')).toHaveText('9 von 9');
 });
+
+test('Region: Quiz abbrechen fragt erst nach', async ({ page }) => {
+  await page.locator('.card', { hasText: 'Länder auf der Karte benennen' }).click();
+  await chip(page, 'Südosteuropa');
+  await page.locator('.card', { hasText: 'Los geht' }).click();
+  await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Weiterspielen' }).click();
+  await expect(page.locator('.status')).toContainText('Land 1 von 8');
+  await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.locator('.start')).toBeVisible();
+});

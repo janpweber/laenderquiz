@@ -32,7 +32,7 @@ import { browserStore, submitResult } from './record';
 import { regionMap, type MapState, type RegionMap } from './region-map';
 import { loadSettings } from './settings';
 import { formatTime, startQuestionClock } from './timer';
-import { card, chips, el } from './ui';
+import { card, chips, el, leaveButton } from './ui';
 
 const countries = allCountries as Country[];
 const table = neighbourTable as NeighbourTable;
@@ -314,7 +314,7 @@ function showQuestion(session: Session, round: MapRound) {
     next.focus({ preventScroll: true });
   }
 
-  const abort = el('button', { className: 'text-button abort', onclick: nav.start }, ['Quiz abbrechen']);
+  const abort = leaveButton('quiz', nav.start);
   const what = center ? 'Nachbar' : 'Land';
   const progress = repeat ? `Wiederholung · noch ${round.queue.length}` : `${what} ${round.tried.length + 1} von ${round.countries.length}`;
   app.replaceChildren(

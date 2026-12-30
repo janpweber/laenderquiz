@@ -297,7 +297,14 @@ test('laufendes Quiz lässt sich abbrechen, nach der letzten Antwort nicht mehr'
   await page.locator('.card', { hasText: 'Rangliste' }).click();
   await page.locator('.card', { hasText: 'Ganze Welt' }).click();
   await answerAll(page, 2);
+  // erst Rückfrage: „Weiterspielen“ bleibt in der Runde
   await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quiz wirklich abbrechen?' });
+  await dialog.getByRole('button', { name: 'Weiterspielen' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.status')).toContainText('Frage 3 von 10');
+  await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
   await expect(page.locator('.start')).toBeVisible();
   // kein Rekord, weil die Runde nicht fertig gespielt wurde
   await expect(page.locator('.start .record')).toHaveCount(0);

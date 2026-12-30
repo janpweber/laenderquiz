@@ -99,3 +99,25 @@ test('Landeshauptstädte: Lage und Name wie bei den Hauptstädten, auch zum Lern
   await page.locator('.next').click();
   await expect(page.locator('.status')).toContainText('Päckchen 1');
 });
+
+test('Abbrechen und Lernen beenden fragen erst nach', async ({ page }) => {
+  await page.locator('.card', { hasText: 'Freies Spiel' }).click();
+  await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Weiterspielen' }).click();
+  await expect(page.locator('.status')).toContainText('Frage 1 von 10');
+  await page.getByRole('button', { name: 'Quiz abbrechen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.locator('.start')).toBeVisible();
+
+  await page.locator('.card', { hasText: 'Lernspiele' }).click();
+  await page.locator('.card', { hasText: 'Große Städte' }).click();
+  await page.locator('.card', { hasText: 'Lernen' }).click();
+  await page.locator('.card', { hasText: 'Päckchen 1' }).click();
+  await page.getByRole('button', { name: 'Lernen beenden' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Lernen wirklich beenden?' });
+  await dialog.getByRole('button', { name: 'Weiterlernen' }).click();
+  await expect(page.locator('.status')).toContainText('Ansehen 1 von 5');
+  await page.getByRole('button', { name: 'Lernen beenden' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Beenden' }).click();
+  await expect(page.locator('.card', { hasText: 'Päckchen 1' })).toBeVisible();
+});
