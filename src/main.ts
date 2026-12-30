@@ -290,6 +290,7 @@ function showStart() {
         ? [card('Meine Challenges', 'list', showMyChallenges, 'secondary', mine.length === 1 ? '1 Challenge' : `${mine.length} Challenges`)]
         : []),
       card('Bestenliste', 'list', () => showLeaderboard(), 'secondary'),
+      el('p', { className: 'stand' }, [`Stand ${__STAND__}`]),
       ...installOffer(),
       bell,
     ]),
